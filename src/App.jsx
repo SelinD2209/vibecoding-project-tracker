@@ -73,10 +73,83 @@ export function useLocalStorage(key, initialValue) {
   return [value, setValue];
 }
 
+// M4 data-model: mock tasks so the board isn't empty on first load.
+const SEED_TASKS = [
+  {
+    id: 'seed-1',
+    title: 'Write the pitch script',
+    description: 'Five minutes, own voice, ends on the Copy as Prompt demo.',
+    type: 'feature',
+    status: 'todo',
+    assignee: 'Selin',
+    dueDate: '2026-12-14',
+    createdDate: '2026-12-10',
+  },
+  {
+    id: 'seed-2',
+    title: 'Scaffold the Kanban board',
+    description: 'Four columns from STAGES, cards filtered by status.',
+    type: 'feature',
+    status: 'in-progress',
+    assignee: 'Claude',
+    dueDate: '2026-12-10',
+    createdDate: '2026-12-10',
+  },
+  {
+    id: 'seed-3',
+    title: 'Fix header text overflowing on small widths',
+    description: 'The tagline wraps under the wordmark below 900 px.',
+    type: 'bug',
+    status: 'review',
+    assignee: 'Claude',
+    dueDate: '2026-12-11',
+    createdDate: '2026-12-10',
+  },
+  {
+    id: 'seed-4',
+    title: 'Fill in DESIGN.md',
+    description: 'Palette, Geist, microcopy and wordmark.',
+    type: 'feature',
+    status: 'done',
+    assignee: 'Selin',
+    dueDate: '2026-12-10',
+    createdDate: '2026-12-10',
+  },
+];
+
+function TaskCard({ task }) {
+  return (
+    <article className="rounded-lg border border-black/10 bg-surface-card p-3">
+      <h3 className="truncate text-[15px] font-medium text-text-primary">{task.title}</h3>
+      {task.description && (
+        <p className="mt-1 truncate text-[13px] text-text-muted">{task.description}</p>
+      )}
+    </article>
+  );
+}
+
+function Column({ stage, tasks }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-3">
+      <h2 className="text-base font-semibold text-text-primary">
+        {stage.label} <span className="font-normal text-text-muted">· {tasks.length}</span>
+      </h2>
+      {tasks.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-black/15 p-4 text-center text-[13px] text-text-muted">
+          No agents running.
+          <br />
+          Suspiciously quiet.
+        </div>
+      ) : (
+        tasks.map((task) => <TaskCard key={task.id} task={task} />)
+      )}
+    </section>
+  );
+}
+
 export default function App() {
-  // TODO M4 data-model:
-  //   const [tasks, setTasks] = useLocalStorage('vibetracker.tasks', [/* 3-4 seed tasks */]);
-  //
+  const [tasks] = useLocalStorage('vibetracker.tasks', SEED_TASKS);
+
   // TODO M5 crud-modal:
   //   const [editing, setEditing] = useState(null);
   //
@@ -99,17 +172,18 @@ export default function App() {
       {/* TODO M11 project-deliverables: render the Anchor Board (Presentation / Demo / Report / Documentation) above the board. */}
 
       {/*
-        TODO M4 data-model:
-          Render a Kanban board with the four columns from STAGES.
-          Each column should display the tasks whose status matches its id.
-          Pre-populate 3-4 mock tasks so the board isn't empty on first load.
-
         TODO M5 crud-modal:
           Add a "+" button that opens a modal with every Task field.
           Clicking a card should open the same modal in edit mode.
       */}
-      <main className="flex h-64 items-center justify-center rounded-lg border-2 border-dashed border-slate-300 text-slate-400">
-        Build the four-column board here · M4
+      <main className="grid grid-cols-4 gap-4">
+        {STAGES.map((stage) => (
+          <Column
+            key={stage.id}
+            stage={stage}
+            tasks={tasks.filter((t) => t.status === stage.id)}
+          />
+        ))}
       </main>
     </div>
   );
