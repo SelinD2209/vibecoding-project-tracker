@@ -4,24 +4,8 @@ import logo from './assets/logo.svg';
 import ReplaceAvatar, { stageForScore } from './ReplaceAvatar.jsx';
 
 /**
- * Vibecoding Project Tracker — starter scaffold.
- *
- * This file is intentionally almost empty. The boilerplate (Vite, React,
- * Tailwind) is configured for you, plus a few shared constants and a
- * localStorage helper. Everything visible on screen, you build.
- *
- * Where to start (build sequence in Phase 3):
- *   - M4  data-model    : render the four columns and the task cards below.
- *   - M5  crud-modal    : add the "+" button modal and the edit-on-click modal.
- *   - M6  tag-style     : feature vs. bug color coding (uses DESIGN.md §2 colors).
- *   - M7  task-owner    : assignee badge (you or an AI teammate) + "Hand off to..." dropdown.
- *   - M8  due-tint      : color cards by due date (uses DESIGN.md §2 due-state colors).
- *   - M9  context       : a curated Context briefing field on the modal.
- *   - M10 copy-prompt   : a "Copy as Prompt Context" button that serializes the task + context.
- *   - M11 project-deliverables : the Anchor Board above the Kanban.
- *   - M12 secret-sauce  : the one open-ended thing that makes your tracker yours.
- *
- * Search the file for `TODO M<n>` to find the right hook for each milestone.
+ * replaceme — Kanban tracker for vibecoding. One file on purpose (hackathon scaffold).
+ * Everything derived (due state, needs-you, score) is computed on render, never stored.
  */
 
 /**
@@ -37,26 +21,19 @@ import ReplaceAvatar, { stageForScore } from './ReplaceAvatar.jsx';
  */
 
 // The four columns of the board, in render order.
-// Use these IDs everywhere — do not invent new ones.
-export const STAGES = [
+const STAGES = [
   { id: 'todo',        label: 'To Do' },
   { id: 'in-progress', label: 'In Progress' },
   { id: 'review',      label: 'Review' },
   { id: 'done',        label: 'Done' },
 ];
+const stageLabel = (id) => STAGES.find((s) => s.id === id)?.label ?? id;
 
-// Replace these placeholders with your name and your AI teammates from PRD §8 before M4.
-// They become the only valid values for `Task.assignee`.
-// Stored as 'Selin', shown as "Me" (M7).
-export const TEAM = ['Selin', 'Claude', 'Codex'];
+// PRD §8: the only valid values for `Task.assignee`. Stored as 'Selin', shown as "Me" (M7).
+const TEAM = ['Selin', 'Claude', 'Codex'];
 
-/**
- * A tiny localStorage hook — survives reloads, no library needed.
- *
- * Usage:
- *   const [tasks, setTasks] = useLocalStorage('vibetracker.tasks', []);
- */
-export function useLocalStorage(key, initialValue) {
+// localStorage-backed state: survives reloads, no library needed.
+function useLocalStorage(key, initialValue) {
   const [value, setValue] = useState(() => {
     try {
       const raw = window.localStorage.getItem(key);
@@ -80,10 +57,11 @@ export function useLocalStorage(key, initialValue) {
 // M4 data-model: seed tasks from Figma screen 01 ("Everything").
 // Dates are relative to today so "due tomorrow" and "overdue" stay true.
 // Seed data gives a 75% Replaced score and 3 "Needs you" tasks (CLAUDE.md).
+const pad = (n) => String(n).padStart(2, '0');
+
 function isoDate(daysFromToday) {
   const d = new Date();
   d.setDate(d.getDate() + daysFromToday);
-  const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
@@ -226,21 +204,19 @@ function dueState(task) {
 // Local "YYYY-MM-DD HH:MM" for the context timestamp.
 function formatStamp(iso) {
   const d = new Date(iso);
-  const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 // Serializes one task into the Markdown prompt from Figma ("Clipboard content · toPrompt(task)").
-// Plain Markdown. Delegate everything (later) reuses this for every task.
-export function toPrompt(task) {
-  const status = STAGES.find((s) => s.id === task.status)?.label ?? task.status;
+// Plain Markdown. Delegate everything reuses this for every task.
+function toPrompt(task) {
   const lastUsed = [task.contextTool, task.contextUpdatedAt && formatStamp(task.contextUpdatedAt)]
     .filter(Boolean)
     .join(', ');
   const context = (task.context ?? '').trim();
   return [
     `# Task: ${task.title}`,
-    `Type: ${task.type} · Status: ${status} · Owner: ${task.assignee} · Due: ${task.dueDate ?? 'none'}`,
+    `Type: ${task.type} · Status: ${stageLabel(task.status)} · Owner: ${task.assignee} · Due: ${task.dueDate ?? 'none'}`,
     '',
     '## Description',
     task.description.trim() || 'No description.',
@@ -329,25 +305,21 @@ function TypeChip({ type }) {
 
 const DRAG_TYPE = 'application/x-replaceme-task';
 
-function TaskCard({ task, onOpen, onDragStart, onDragEnd }) {
+function TaskCard({ task, onOpen, onDragEnd }) {
   const isDone = task.status === 'done';
   // M12: 2 px orange frame = a human is needed. Inset ring keeps every card the same height.
   const frame = needsYou(task) ? 'border-brand-accent ring-1 ring-inset ring-brand-accent' : 'border-line';
-  const draggable = Boolean(onDragStart);
   return (
     <button
       type="button"
       onClick={onOpen}
-      draggable={draggable}
+      draggable
       onDragStart={(e) => {
         e.dataTransfer.setData(DRAG_TYPE, task.id);
         e.dataTransfer.effectAllowed = 'move';
-        onDragStart?.();
       }}
       onDragEnd={onDragEnd}
-      className={`block w-full rounded border bg-surface-card p-4 text-left ${frame} ${
-        draggable ? 'cursor-grab active:cursor-grabbing' : ''
-      } ${FOCUS_RING}`}
+      className={`block w-full cursor-pointer rounded border bg-surface-card p-4 text-left active:cursor-grabbing ${frame} ${FOCUS_RING}`}
     >
       <TypeChip type={task.type} />
       <span
@@ -411,10 +383,9 @@ function DueBadge({ task }) {
   const state = dueState(task);
   if (!state) return null;
   const days = daysUntilDue(task.dueDate);
-  const plural = (n) => (n === 1 ? 'day' : 'days');
   const look = {
     done: { Icon: Check, text: 'Completed', className: 'bg-surface-page text-text-muted' },
-    safe: { Icon: Clock, text: `${days} ${plural(days)} left`, className: 'bg-surface-page text-text-muted' },
+    safe: { Icon: Clock, text: `${plural(days, 'day')} left`, className: 'bg-surface-page text-text-muted' },
     warning: {
       Icon: Clock,
       text: days === 0 ? 'Due today' : 'Due tomorrow',
@@ -423,7 +394,7 @@ function DueBadge({ task }) {
     // Black on orange: white would only reach 3.3:1 contrast.
     overdue: {
       Icon: TriangleAlert,
-      text: `${-days} ${plural(-days)} overdue`,
+      text: `${plural(-days, 'day')} overdue`,
       className: 'bg-due-overdue text-text-primary',
     },
   }[state];
@@ -520,7 +491,6 @@ function Column({ stage, tasks, emptyVariant, onAdd, onOpen, drag }) {
             key={task.id}
             task={task}
             onOpen={() => onOpen(task)}
-            onDragStart={drag.start}
             onDragEnd={drag.end}
           />
         ))
@@ -647,7 +617,7 @@ function TaskModal({ task, isNew, onSave, onDelete, onCopy, onClose }) {
           <div className="flex items-start justify-between">
             <div>
               <p className="text-badge font-medium uppercase text-text-muted">
-                {isNew ? `New task · ${STAGES.find((s) => s.id === task.status)?.label}` : `Created ${formatCreated(task.createdDate)}`}
+                {isNew ? `New task · ${stageLabel(task.status)}` : `Created ${formatCreated(task.createdDate)}`}
               </p>
               <h2 id="task-modal-title" className="mt-1 text-wordmark font-semibold">
                 {isNew ? 'New task' : 'Edit task'}
@@ -936,6 +906,8 @@ function AnchorPopover({ anchor, onSave, onClose }) {
 function AnchorSlot({ anchor, onChange }) {
   const [editing, setEditing] = useState(false);
   const triggerRef = useRef(null);
+  // Re-check on render too: localStorage can be edited by hand, so only http/https ever reaches href.
+  const url = typeof anchor.url === 'string' ? normalizeUrl(anchor.url) : null;
   const close = useCallback(() => {
     setEditing(false);
     triggerRef.current?.focus();
@@ -951,15 +923,17 @@ function AnchorSlot({ anchor, onChange }) {
 
   return (
     <div className="group relative">
-      {anchor.url ? (
+      {url ? (
         <a
           ref={triggerRef}
-          href={anchor.url}
+          href={url}
           target="_blank"
           rel="noopener noreferrer"
           className={`${slot} border-line hover:border-line-strong`}
         >
-          {text(shortUrl(anchor.url))}
+          {text(shortUrl(url))}
+          {/* Reserved room for the remove button, so the link truncates before it. */}
+          <span className="ml-auto h-7 w-7 shrink-0" aria-hidden="true" />
           <ExternalLink className="h-4 w-4 shrink-0 text-text-secondary" {...ICON} />
         </a>
       ) : (
@@ -976,12 +950,12 @@ function AnchorSlot({ anchor, onChange }) {
       )}
 
       {/* Not in Figma: a way to replace a wrong link. Shows on hover and keyboard focus. */}
-      {anchor.url && (
+      {url && (
         <button
           type="button"
           onClick={() => onChange(null)}
           aria-label={`Remove ${anchor.label} link`}
-          className={`absolute right-10 top-1/2 hidden h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-text-secondary hover:bg-line group-focus-within:flex group-hover:flex ${FOCUS_RING}`}
+          className={`absolute right-11 top-1/2 hidden h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-text-secondary hover:bg-line group-focus-within:flex group-hover:flex ${FOCUS_RING}`}
         >
           <X className="h-4 w-4" {...ICON} />
         </button>
@@ -1003,7 +977,7 @@ function AnchorSlot({ anchor, onChange }) {
 
 function AnchorBoard({ anchors, onChange }) {
   return (
-    <section aria-label="Deliverables" className="grid grid-cols-4 gap-3 px-8 pt-6">
+    <section aria-label="Deliverables" className="grid grid-cols-4 gap-4 px-8 pt-6">
       {anchors.map((anchor) => (
         <AnchorSlot key={anchor.id} anchor={anchor} onChange={(url) => onChange(anchor.id, url)} />
       ))}
@@ -1311,7 +1285,6 @@ export default function App() {
   const drag = {
     over: dragOver,
     setOver: setDragOver,
-    start: () => {},
     end: () => setDragOver(null),
     drop: (id, status) => {
       setDragOver(null);

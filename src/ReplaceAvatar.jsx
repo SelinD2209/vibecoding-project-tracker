@@ -8,7 +8,7 @@
  *   0–24 % Human "Endangered" · 25–59 % Antenna "Botched" · 60–89 % Half-bot "Human API" · 90–100 % Robot "Replaced"
  */
 
-export const STAGES_BY_SCORE = [
+const STAGES_BY_SCORE = [
   { min: 90, stage: 'robot', name: 'Replaced' },
   { min: 60, stage: 'half-bot', name: 'Human API' },
   { min: 25, stage: 'antenna', name: 'Botched' },
