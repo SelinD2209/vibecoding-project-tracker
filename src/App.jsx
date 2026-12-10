@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Bot, Bug, Calendar, Check, ChevronDown, Plus, SquareCode, Trash2, User, X } from 'lucide-react';
 import logo from './assets/logo.svg';
 
@@ -238,6 +238,10 @@ function TaskCard({ task, onOpen }) {
           {task.description}
         </span>
       )}
+      <span className="mt-3 flex items-center justify-between">
+        <AssigneeBadge assignee={task.assignee} />
+        {/* TODO M8 due-tint: due badge goes on the right. */}
+      </span>
     </button>
   );
 }
@@ -258,8 +262,24 @@ function Tooltip({ text, children }) {
   );
 }
 
+// M7 task-owner: who owns the task. "Me" is the only filled badge; AI teammates stay neutral grey.
+function AssigneeBadge({ assignee }) {
+  const isMe = assignee === ME;
+  const Icon = isMe ? User : Bot;
+  return (
+    <span
+      className={`inline-flex h-7 items-center gap-1 rounded px-2 text-badge font-medium ${
+        isMe ? 'bg-brand-primary text-white' : 'bg-surface-page text-text-muted'
+      }`}
+    >
+      <Icon className="h-3.5 w-3.5" {...ICON} />
+      {displayName(assignee)}
+    </span>
+  );
+}
+
 // Invisible stand-in card: gives the empty state exactly the height of a real card.
-const PLACEHOLDER_TASK = { id: 'placeholder', title: 'Placeholder', description: 'Placeholder', type: 'feature', status: 'todo' };
+const PLACEHOLDER_TASK = { id: 'placeholder', title: 'Placeholder', description: 'Placeholder', type: 'feature', status: 'todo', assignee: 'Selin' };
 
 function EmptyColumn({ onAdd }) {
   return (
@@ -486,7 +506,8 @@ function TaskModal({ task, isNew, onSave, onDelete, onClose }) {
             />
             <SelectField
               id="task-assignee"
-              label="Assignee"
+              // README M7: "Hand off to..." dropdown. On a new task nothing is handed off yet.
+              label={isNew ? 'Assignee' : 'Hand off to'}
               value={form.assignee}
               onChange={set('assignee')}
               icon={form.assignee === ME ? User : Bot}
@@ -561,17 +582,71 @@ function blankTask(status) {
   };
 }
 
+// ---------- Toast (one pattern for every confirmation) ----------
+
+const TOAST_MS = 4000;
+const FADE_MS = 200;
+
+function Toast({ toast, onDismiss }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const show = requestAnimationFrame(() => setShown(true));
+    const hide = setTimeout(() => setShown(false), TOAST_MS);
+    const remove = setTimeout(onDismiss, TOAST_MS + FADE_MS);
+    return () => {
+      cancelAnimationFrame(show);
+      clearTimeout(hide);
+      clearTimeout(remove);
+    };
+  }, [onDismiss]);
+  const Icon = toast.icon;
+  return (
+    <div
+      className={`flex min-w-96 items-center gap-3 rounded border border-line-strong bg-surface-card px-5 py-4 shadow-lg transition-opacity duration-200 ${
+        shown ? 'opacity-100' : 'opacity-0'
+      }`}
+    >
+      <Icon className="h-5 w-5 shrink-0 text-text-primary" {...ICON} />
+      <div className="flex-1">
+        <p className="text-title font-semibold text-text-primary">{toast.title}</p>
+        {toast.detail && <p className="text-body text-text-muted">{toast.detail}</p>}
+      </div>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss"
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded text-text-secondary hover:bg-line ${FOCUS_RING}`}
+      >
+        <X className="h-4 w-4" {...ICON} />
+      </button>
+    </div>
+  );
+}
+
+// DESIGN.md §5: handoff toast. Taking a task back gets its own line.
+function handoffToast(assignee) {
+  return assignee === ME
+    ? { icon: User, title: 'Still not replaced.', detail: "This one's yours." }
+    : { icon: Bot, title: `Handed off to ${assignee}.`, detail: "You're one step closer to being replaced." };
+}
+
 // ---------- App ----------
 
 export default function App() {
   const [tasks, setTasks] = useLocalStorage('vibetracker.tasks', SEED_TASKS);
   // { task, isNew } while the modal is open, otherwise null.
   const [editing, setEditing] = useState(null);
+  // Only one toast at a time; a new one replaces the old (new id remounts it).
+  const [toast, setToast] = useState(null);
+  const showToast = (t) => setToast({ ...t, id: newId() });
+  const dismissToast = useCallback(() => setToast(null), []);
 
   // TODO M11 project-deliverables:
   //   const [anchors, setAnchors] = useLocalStorage('vibetracker.anchors', [...]);
 
   function saveTask(task) {
+    const before = tasks.find((t) => t.id === task.id);
+    if (before && before.assignee !== task.assignee) showToast(handoffToast(task.assignee));
     setTasks((all) =>
       all.some((t) => t.id === task.id) ? all.map((t) => (t.id === task.id ? task : t)) : [...all, task],
     );
@@ -616,6 +691,10 @@ export default function App() {
           onClose={() => setEditing(null)}
         />
       )}
+
+      <div role="status" aria-live="polite" className="fixed bottom-6 right-8 z-50">
+        {toast && <Toast key={toast.id} toast={toast} onDismiss={dismissToast} />}
+      </div>
     </div>
   );
 }
