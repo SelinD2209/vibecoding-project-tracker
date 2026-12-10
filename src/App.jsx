@@ -176,6 +176,9 @@ function createSeedTasks() {
 
 const SEED_TASKS = createSeedTasks();
 
+// PRD §5 contextTool values. Codex counts as "Other" (CLAUDE.md).
+const CONTEXT_TOOLS = ['Claude', 'ChatGPT', 'Cursor', 'Lovable', 'Replit', 'Other'];
+
 // The person using the tracker. Stored as this name, shown as "Me".
 const ME = TEAM[0];
 const displayName = (name) => (name === ME ? 'Me' : name);
@@ -485,7 +488,15 @@ function TaskModal({ task, isNew, onSave, onDelete, onClose }) {
       e.currentTarget.elements['task-title'].focus();
       return;
     }
-    onSave({ ...form, title: form.title.trim(), description: form.description.trim() });
+    // PRD §5: contextUpdatedAt is set automatically when the context or its tool changes.
+    const contextChanged =
+      (form.context ?? '') !== (task.context ?? '') || form.contextTool !== task.contextTool;
+    onSave({
+      ...form,
+      title: form.title.trim(),
+      description: form.description.trim(),
+      contextUpdatedAt: contextChanged ? new Date().toISOString() : task.contextUpdatedAt,
+    });
   }
 
   return (
@@ -590,7 +601,31 @@ function TaskModal({ task, isNew, onSave, onDelete, onClose }) {
               </div>
             </div>
           </div>
-          {/* TODO M9 context: Context briefing + "Last worked in" go here (Figma screen 04/05). */}
+          {/* M9 context: curated briefing for the next AI teammate (Figma screens 04/05). */}
+          <div className="mt-6 flex gap-5">
+            <div className="flex-1">
+              <label htmlFor="task-context" className={LABEL}>
+                Context
+              </label>
+              <textarea
+                id="task-context"
+                value={form.context ?? ''}
+                onChange={(e) => set('context')(e.target.value)}
+                placeholder={'Goal, constraints, what you already tried.\nNo passwords or API keys. This goes to an AI.'}
+                className={`h-64 w-full resize-none rounded border border-line-strong bg-surface-page px-4 py-4 text-body text-text-primary placeholder:text-text-muted ${FOCUS_RING}`}
+              />
+            </div>
+            <div className="w-56">
+              <SelectField
+                id="task-context-tool"
+                label="Last worked in"
+                value={form.contextTool ?? 'Claude'}
+                onChange={set('contextTool')}
+                icon={Bot}
+                options={CONTEXT_TOOLS.map((t) => ({ value: t, label: t }))}
+              />
+            </div>
+          </div>
         </div>
 
         <div className="flex items-center justify-between bg-surface-page px-6 py-5">
