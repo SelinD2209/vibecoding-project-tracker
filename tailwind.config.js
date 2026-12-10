@@ -14,7 +14,14 @@ export default {
           card: '#FFFFFF',
         },
         'text-primary': '#111111',
+        'text-secondary': '#4A4A48', // card descriptions, done-card titles
         'text-muted': '#6F6F6C',
+        'text-on-dark-muted': '#BDBDBA', // counts on black (active pill)
+        line: {
+          DEFAULT: '#E2E2E0', // card border, hover background
+          strong: '#D4D4D2',  // secondary button border, dashed empty state
+        },
+        destructive: '#B42318', // only Delete button and delete dialog
         type: {
           feature: '#4A4A48', // outlined chip + SquareCode icon
           bug: '#111111',     // filled chip + white Bug icon
@@ -29,6 +36,13 @@ export default {
         // Short aliases kept from the starter.
         feature: '#4A4A48',
         bug: '#111111',
+      },
+      // Type scale from CLAUDE.md / Figma (size, line height).
+      fontSize: {
+        wordmark: ['29px', '36px'],
+        title: ['15px', '20px'],
+        body: ['13px', '20px'],
+        badge: ['10px', '12px'],
       },
       fontFamily: {
         sans: ['Geist', 'ui-sans-serif', 'system-ui', 'sans-serif'],

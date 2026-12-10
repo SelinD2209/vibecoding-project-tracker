@@ -97,7 +97,7 @@ You build this tracker on your own, but you don't vibecode alone: the AI tools y
 |---|---|---|
 | You | Selin | GitHub handle: `SelinD2209` |
 | AI teammate 1 | Claude | Scaffolding, board + modal, refactors, Markdown serialization for the Context field |
-| AI teammate 2 | — (not used) | — |
+| AI teammate 2 | Codex | Isolated fixes and bug hunts (shows up as "Other" in Last worked in) |
 | AI teammate 3 (optional) | — (not used) | — |
 
 These names become the **only** allowed values for `Task.assignee`. No auth, just a dropdown. Copy the same names into the `TEAM` constant in `src/App.jsx`.

@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { Bot } from 'lucide-react';
+import logo from './assets/logo.svg';
 
 /**
  * Vibecoding Project Tracker — starter scaffold.
@@ -44,7 +46,8 @@ export const STAGES = [
 
 // Replace these placeholders with your name and your AI teammates from PRD §8 before M4.
 // They become the only valid values for `Task.assignee`.
-export const TEAM = ['Selin', 'Claude'];
+// Stored as 'Selin', shown as "Me" (M7).
+export const TEAM = ['Selin', 'Claude', 'Codex'];
 
 /**
  * A tiny localStorage hook — survives reloads, no library needed.
@@ -73,73 +76,158 @@ export function useLocalStorage(key, initialValue) {
   return [value, setValue];
 }
 
-// M4 data-model: mock tasks so the board isn't empty on first load.
-const SEED_TASKS = [
-  {
-    id: 'seed-1',
-    title: 'Write the pitch script',
-    description: 'Five minutes, own voice, ends on the Copy as Prompt demo.',
-    type: 'feature',
-    status: 'todo',
-    assignee: 'Selin',
-    dueDate: '2026-12-14',
-    createdDate: '2026-12-10',
-  },
-  {
-    id: 'seed-2',
-    title: 'Scaffold the Kanban board',
-    description: 'Four columns from STAGES, cards filtered by status.',
-    type: 'feature',
-    status: 'in-progress',
-    assignee: 'Claude',
-    dueDate: '2026-12-10',
-    createdDate: '2026-12-10',
-  },
-  {
-    id: 'seed-3',
-    title: 'Fix header text overflowing on small widths',
-    description: 'The tagline wraps under the wordmark below 900 px.',
-    type: 'bug',
-    status: 'review',
-    assignee: 'Claude',
-    dueDate: '2026-12-11',
-    createdDate: '2026-12-10',
-  },
-  {
-    id: 'seed-4',
-    title: 'Fill in DESIGN.md',
-    description: 'Palette, Geist, microcopy and wordmark.',
-    type: 'feature',
-    status: 'done',
-    assignee: 'Selin',
-    dueDate: '2026-12-10',
-    createdDate: '2026-12-10',
-  },
-];
+// M4 data-model: seed tasks from Figma screen 01 ("Everything").
+// Dates are relative to today so "due tomorrow" and "overdue" stay true.
+// Seed data gives a 75% Replaced score and 3 "Needs you" tasks (CLAUDE.md).
+function isoDate(daysFromToday) {
+  const d = new Date();
+  d.setDate(d.getDate() + daysFromToday);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function createSeedTasks() {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: 'seed-1',
+      title: 'Fix the checkout loop',
+      description: 'Paying customers should not need a second prompt.',
+      type: 'bug',
+      status: 'todo',
+      assignee: 'Selin',
+      dueDate: isoDate(1),
+      createdDate: isoDate(-5),
+      context:
+        'Fix the redirect loop after a successful test payment.\n\nExpected: open the project once. Never charge twice.\nReproduce: finish checkout, then refresh the success URL.\n\nKeep the patch small. Add a regression test for refresh.\nDo not change pricing or rebuild the router.\n\nReturn a short summary and the test result.\nIf you are guessing, hand it back.',
+      contextTool: 'Claude',
+      contextUpdatedAt: now,
+    },
+    {
+      id: 'seed-2',
+      title: 'Stop retries eating the API budget',
+      description: 'The agent discovered recursion. Finance noticed.',
+      type: 'bug',
+      status: 'todo',
+      assignee: 'Codex',
+      dueDate: isoDate(-1),
+      createdDate: isoDate(-6),
+      context:
+        'Cap retries at 3 with exponential backoff.\nLog every retry with its request id.\nDo not touch the billing code.',
+      contextTool: 'Other',
+      contextUpdatedAt: now,
+    },
+    {
+      id: 'seed-3',
+      title: 'Add a project export',
+      description: 'Let people take their unfinished work elsewhere.',
+      type: 'feature',
+      status: 'todo',
+      assignee: 'Claude',
+      dueDate: isoDate(7),
+      createdDate: isoDate(-2),
+      context:
+        'Export all tasks as one JSON file, same shape as localStorage.\nNo server: download in the browser.',
+      contextTool: 'Claude',
+      contextUpdatedAt: now,
+    },
+    {
+      id: 'seed-4',
+      title: 'Review the generated auth flow',
+      description: 'Claude says it is secure. That is not a security review.',
+      type: 'feature',
+      status: 'review',
+      assignee: 'Claude',
+      dueDate: isoDate(4),
+      createdDate: isoDate(-4),
+      context:
+        'Check session expiry, password reset and rate limiting.\nList every assumption you made.',
+      contextTool: 'Claude',
+      contextUpdatedAt: now,
+    },
+    {
+      id: 'seed-5',
+      title: 'Ship the empty states',
+      description: 'Even nothing needs to be designed. Apparently.',
+      type: 'feature',
+      status: 'done',
+      assignee: 'Codex',
+      dueDate: isoDate(-2),
+      createdDate: isoDate(-8),
+      context: 'One dry joke per empty column. Never sad.',
+      contextTool: 'Other',
+      contextUpdatedAt: now,
+    },
+    {
+      id: 'seed-6',
+      title: 'Patch the session leak',
+      description: 'The session now ends when the user does.',
+      type: 'bug',
+      status: 'done',
+      assignee: 'Claude',
+      dueDate: isoDate(-3),
+      createdDate: isoDate(-7),
+      context: 'Sessions must expire on logout and after 30 minutes idle.',
+      contextTool: 'Claude',
+      contextUpdatedAt: now,
+    },
+  ];
+}
+
+const SEED_TASKS = createSeedTasks();
 
 function TaskCard({ task }) {
+  const isDone = task.status === 'done';
   return (
-    <article className="rounded-lg border border-black/10 bg-surface-card p-3">
-      <h3 className="truncate text-[15px] font-medium text-text-primary">{task.title}</h3>
+    <article className="rounded border border-line bg-surface-card p-4">
+      <h3
+        className={`line-clamp-1 text-title font-medium ${
+          isDone ? 'text-text-secondary' : 'text-text-primary'
+        }`}
+      >
+        {task.title}
+      </h3>
       {task.description && (
-        <p className="mt-1 truncate text-[13px] text-text-muted">{task.description}</p>
+        <p
+          className={`mt-1 line-clamp-1 text-body ${
+            isDone ? 'text-text-muted' : 'text-text-secondary'
+          }`}
+        >
+          {task.description}
+        </p>
       )}
     </article>
   );
 }
 
+// Invisible stand-in card: gives the empty state exactly the height of a real card.
+const PLACEHOLDER_TASK = { id: 'placeholder', title: 'Placeholder', description: 'Placeholder', status: 'todo' };
+
+function EmptyColumn() {
+  return (
+    <div className="grid">
+      <div className="invisible col-start-1 row-start-1" aria-hidden="true">
+        <TaskCard task={PLACEHOLDER_TASK} />
+      </div>
+      <div className="col-start-1 row-start-1 flex flex-col items-center justify-center rounded border border-dashed border-line-strong text-center">
+        <Bot className="h-6 w-6 text-text-muted" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+        <p className="mt-1 text-title font-medium text-text-primary">No agents running.</p>
+      </div>
+    </div>
+  );
+}
+
 function Column({ stage, tasks }) {
   return (
-    <section className="flex min-w-0 flex-col gap-3">
-      <h2 className="text-base font-semibold text-text-primary">
-        {stage.label} <span className="font-normal text-text-muted">· {tasks.length}</span>
+    <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`col-${stage.id}`}>
+      <h2 id={`col-${stage.id}`} className="flex items-baseline gap-2 text-base">
+        <span className="font-semibold text-text-primary">{stage.label}</span>
+        <span className="text-text-muted">
+          ·<span className="ml-1" aria-label={`${tasks.length} tasks`}>{tasks.length}</span>
+        </span>
       </h2>
       {tasks.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-black/15 p-4 text-center text-[13px] text-text-muted">
-          No agents running.
-          <br />
-          Suspiciously quiet.
-        </div>
+        <EmptyColumn />
       ) : (
         tasks.map((task) => <TaskCard key={task.id} task={task} />)
       )}
@@ -157,15 +245,11 @@ export default function App() {
   //   const [anchors, setAnchors] = useLocalStorage('vibetracker.anchors', [...]);
 
   return (
-    <div className="min-h-screen bg-surface-page p-6 font-sans text-text-primary">
-      <header className="mb-6 flex items-end justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Vibecoding Project Tracker
-          </h1>
-          <p className="text-sm text-slate-500">
-            replaceme · The Kanban board that remembers every prompt, so one day it won't need you anymore.
-          </p>
+    <div className="min-h-screen bg-surface-page font-sans text-text-primary">
+      <header className="bg-surface-card px-8 py-6">
+        <div className="flex h-10 items-center gap-2">
+          <img src={logo} alt="" className="h-7 w-7" />
+          <h1 className="text-wordmark font-semibold text-text-primary">replaceme</h1>
         </div>
       </header>
 
@@ -176,7 +260,7 @@ export default function App() {
           Add a "+" button that opens a modal with every Task field.
           Clicking a card should open the same modal in edit mode.
       */}
-      <main className="grid grid-cols-4 gap-4">
+      <main className="grid grid-cols-4 gap-4 px-8 py-6">
         {STAGES.map((stage) => (
           <Column
             key={stage.id}
