@@ -90,7 +90,7 @@ Sizes used (adjusted from the suggestions):
 | Where | Text |
 |---|---|
 | "+" button label | "Add task" (tooltip and aria-label on the column "+") |
-| Empty column placeholder | "Nothing here needs you. / The machines have it." (Needs you filter) · "No agents running. / Suspiciously quiet." (Everything) |
+| Empty column placeholder | "Nothing here needs you. / The machines have it." (Needs you filter) · "No agents running." + "Assign a task" (Everything) |
 | Toast after "Copy as Prompt Context" | "Prompt copied. / Your replacement is ready to be briefed." |
 | Confirm-delete message | "Delete "{title}"? / You can't replace this decision." |
 | Handoff toast (M7 `task-owner`) | "Handed off to {name}." · to me: "Still not replaced. This one's yours." |

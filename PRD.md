@@ -145,7 +145,7 @@ Fill in:
 
 - **Tracker name:** replaceme
 - **Tagline (one sentence):** The Kanban board that remembers every prompt, so one day it won't need you anymore.
-- **Tracker URL after deploy:** _pending — added after the first Vercel deploy_
+- **Tracker URL after deploy:** https://replaceme-hazel.vercel.app/
 
 ## 12. Out of scope (do not build)
 
