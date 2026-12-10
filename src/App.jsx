@@ -1095,7 +1095,7 @@ function ReplacedModal({ percent, onUndo, onClose }) {
       >
         <X className="h-5 w-5" {...ICON} />
       </button>
-      <div className="flex items-center gap-10 p-8">
+      <div className="flex gap-10 p-8">
         <video
           src="/reel.mp4"
           autoPlay={!reduceMotion}
@@ -1105,15 +1105,18 @@ function ReplacedModal({ percent, onUndo, onClose }) {
           aria-hidden="true"
           className="aspect-[9/16] w-80 shrink-0 rounded-lg bg-brand-primary object-cover"
         />
-        <div>
-          <div className="inline-flex">
-            <ScoreBadge percent={percent} />
+        {/* Text centered in the column, actions pinned bottom right. */}
+        <div className="flex flex-1 flex-col">
+          <div className="my-auto">
+            <div className="inline-flex">
+              <ScoreBadge percent={percent} />
+            </div>
+            <h2 id="replaced-title" className="mt-6 text-5xl font-semibold text-text-primary">
+              Your new job.
+            </h2>
+            <p className="mt-4 text-title text-text-secondary">Claude has your tasks. You have time.</p>
           </div>
-          <h2 id="replaced-title" className="mt-6 text-5xl font-semibold text-text-primary">
-            Your new job.
-          </h2>
-          <p className="mt-4 text-title text-text-secondary">Claude has your tasks. You have time.</p>
-          <div className="mt-8 flex items-center gap-3">
+          <div className="flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={onUndo}
@@ -1228,7 +1231,12 @@ export default function App() {
   const [anchors, setAnchors] = useLocalStorage('vibetracker.anchors', SEED_ANCHORS);
   const setAnchorUrl = (id, url) => setAnchors((all) => all.map((a) => (a.id === id ? { ...a, url } : a)));
 
+  // In "Needs you" a saved or dropped task that no longer needs me would vanish and look lost.
+  // Switch to Everything so it stays in sight.
+  const keepInSight = (task) => filter === 'needs-you' && !needsYou(task) && setFilter('everything');
+
   function saveTask(task) {
+    keepInSight(task);
     const before = tasks.find((t) => t.id === task.id);
     if (before && before.assignee !== task.assignee) showToast(handoffToast(task.assignee));
     setTasks((all) =>
@@ -1286,6 +1294,8 @@ export default function App() {
     end: () => setDragOver(null),
     drop: (id, status) => {
       setDragOver(null);
+      const moved = tasks.find((t) => t.id === id);
+      if (moved) keepInSight({ ...moved, status });
       setTasks((all) => all.map((t) => (t.id === id && t.status !== status ? { ...t, status } : t)));
     },
   };
