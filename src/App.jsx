@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Bot, Bug, Calendar, Check, ChevronDown, Plus, SquareCode, Trash2, User, X } from 'lucide-react';
+import { Bot, Bug, Calendar, Check, ChevronDown, Clock, Plus, SquareCode, Trash2, TriangleAlert, User, X } from 'lucide-react';
 import logo from './assets/logo.svg';
 
 /**
@@ -195,6 +195,28 @@ function newId() {
   return window.crypto?.randomUUID ? window.crypto.randomUUID() : String(Date.now());
 }
 
+// ---------- Derived state (never stored, CLAUDE.md) ----------
+
+// Whole calendar days from today to the due date (negative = overdue), or null without a date.
+function daysUntilDue(dueDate) {
+  if (!dueDate) return null;
+  const [y, m, d] = dueDate.split('-').map(Number);
+  const due = new Date(y, m - 1, d);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((due - today) / 86400000);
+}
+
+// M8 due-tint: 'done' | 'overdue' | 'warning' (today/tomorrow) | 'safe' (2+ days) | null (no date).
+function dueState(task) {
+  if (task.status === 'done') return 'done';
+  const days = daysUntilDue(task.dueDate);
+  if (days === null) return null;
+  if (days < 0) return 'overdue';
+  if (days <= 1) return 'warning';
+  return 'safe';
+}
+
 // ---------- Board ----------
 
 // M6 tag-style: BUG = filled black, FEATURE = outlined (DESIGN.md §2, CLAUDE.md). No side stripes.
@@ -215,6 +237,7 @@ function TypeChip({ type }) {
 
 function TaskCard({ task, onOpen }) {
   const isDone = task.status === 'done';
+  // TODO needs-you (later milestone): 2 px orange frame when a human is needed (CLAUDE.md needsYou).
   return (
     <button
       type="button"
@@ -240,7 +263,7 @@ function TaskCard({ task, onOpen }) {
       )}
       <span className="mt-3 flex items-center justify-between">
         <AssigneeBadge assignee={task.assignee} />
-        {/* TODO M8 due-tint: due badge goes on the right. */}
+        <DueBadge task={task} />
       </span>
     </button>
   );
@@ -274,6 +297,35 @@ function AssigneeBadge({ assignee }) {
     >
       <Icon className="h-3.5 w-3.5" {...ICON} />
       {displayName(assignee)}
+    </span>
+  );
+}
+
+// M8 due-tint: grey when safe, orange as the deadline gets close, filled orange when overdue.
+function DueBadge({ task }) {
+  const state = dueState(task);
+  if (!state) return null;
+  const days = daysUntilDue(task.dueDate);
+  const plural = (n) => (n === 1 ? 'day' : 'days');
+  const look = {
+    done: { Icon: Check, text: 'Completed', className: 'bg-surface-page text-text-muted' },
+    safe: { Icon: Clock, text: `${days} ${plural(days)} left`, className: 'bg-surface-page text-text-muted' },
+    warning: {
+      Icon: Clock,
+      text: days === 0 ? 'Due today' : 'Due tomorrow',
+      className: 'bg-due-warning-bg text-due-warning',
+    },
+    // Black on orange: white would only reach 3.3:1 contrast.
+    overdue: {
+      Icon: TriangleAlert,
+      text: `${-days} ${plural(-days)} overdue`,
+      className: 'bg-due-overdue text-text-primary',
+    },
+  }[state];
+  return (
+    <span className={`inline-flex h-7 items-center gap-1 rounded px-2 text-badge font-medium ${look.className}`}>
+      <look.Icon className="h-3.5 w-3.5" {...ICON} />
+      {look.text}
     </span>
   );
 }
@@ -423,6 +475,9 @@ function TaskModal({ task, isNew, onSave, onDelete, onClose }) {
   const [form, setForm] = useState(task);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const set = (field) => (value) => setForm((f) => ({ ...f, [field]: value }));
+  // M8: the due field turns orange in the modal too when the date is close or past (Figma screen 05).
+  const urgent = ['warning', 'overdue'].includes(dueState(form));
+  const dueTint = urgent ? 'border-brand-accent bg-due-warning-bg text-due-warning' : '';
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -518,14 +573,19 @@ function TaskModal({ task, isNew, onSave, onDelete, onClose }) {
                 Due date
               </label>
               <div className="relative">
-                <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" {...ICON} />
+                <Calendar
+                  className={`pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 ${
+                    dueTint ? 'text-due-warning' : 'text-text-secondary'
+                  }`}
+                  {...ICON}
+                />
                 <input
                   id="task-due"
                   type="date"
                   value={form.dueDate ?? ''}
                   onChange={(e) => set('dueDate')(e.target.value || null)}
                   onClick={(e) => e.currentTarget.showPicker?.()}
-                  className={`${FIELD} pl-10 pr-3 [&::-webkit-calendar-picker-indicator]:hidden`}
+                  className={`${FIELD} pl-10 pr-3 [&::-webkit-calendar-picker-indicator]:hidden ${dueTint}`}
                 />
               </div>
             </div>
