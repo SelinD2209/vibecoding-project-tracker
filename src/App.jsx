@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Bot, Bug, Calendar, Check, ChevronDown, Clock, Plus, SquareCode, Trash2, TriangleAlert, User, X } from 'lucide-react';
+import { Bot, Bug, Calendar, Check, ChevronDown, Clock, Copy, Plus, SquareCode, Trash2, TriangleAlert, User, X } from 'lucide-react';
 import logo from './assets/logo.svg';
 
 /**
@@ -218,6 +218,57 @@ function dueState(task) {
   if (days < 0) return 'overdue';
   if (days <= 1) return 'warning';
   return 'safe';
+}
+
+// ---------- M10 copy-prompt ----------
+
+// Local "YYYY-MM-DD HH:MM" for the context timestamp.
+function formatStamp(iso) {
+  const d = new Date(iso);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// Serializes one task into the Markdown prompt from Figma ("Clipboard content · toPrompt(task)").
+// Plain Markdown. Delegate everything (later) reuses this for every task.
+export function toPrompt(task) {
+  const status = STAGES.find((s) => s.id === task.status)?.label ?? task.status;
+  const lastUsed = [task.contextTool, task.contextUpdatedAt && formatStamp(task.contextUpdatedAt)]
+    .filter(Boolean)
+    .join(', ');
+  const context = (task.context ?? '').trim();
+  return [
+    `# Task: ${task.title}`,
+    `Type: ${task.type} · Status: ${status} · Owner: ${task.assignee} · Due: ${task.dueDate ?? 'none'}`,
+    '',
+    '## Description',
+    task.description.trim() || 'No description.',
+    '',
+    `## Context${lastUsed ? ` (last used in ${lastUsed})` : ''}`,
+    context || 'No context yet.',
+    '',
+    '## What I need',
+    'Continue this task based on the context above. Ask if something is unclear.',
+  ].join('\n');
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Fallback for browsers without the async clipboard API. Must live inside the open
+    // dialog, because everything outside a modal dialog is inert.
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.className = 'fixed opacity-0';
+    (document.activeElement?.closest('dialog') ?? document.body).appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  }
 }
 
 // ---------- Board ----------
@@ -474,7 +525,7 @@ function DeleteConfirm({ title, onCancel, onConfirm }) {
   );
 }
 
-function TaskModal({ task, isNew, onSave, onDelete, onClose }) {
+function TaskModal({ task, isNew, onSave, onDelete, onCopy, onClose }) {
   const [form, setForm] = useState(task);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const set = (field) => (value) => setForm((f) => ({ ...f, [field]: value }));
@@ -612,7 +663,7 @@ function TaskModal({ task, isNew, onSave, onDelete, onClose }) {
                 value={form.context ?? ''}
                 onChange={(e) => set('context')(e.target.value)}
                 placeholder={'Goal, constraints, what you already tried.\nNo passwords or API keys. This goes to an AI.'}
-                className={`h-64 w-full resize-none rounded border border-line-strong bg-surface-page px-4 py-4 text-body text-text-primary placeholder:text-text-muted ${FOCUS_RING}`}
+                className={`h-32 w-full resize-none rounded border border-line-strong bg-surface-page px-4 py-4 text-body text-text-primary placeholder:text-text-muted ${FOCUS_RING}`}
               />
             </div>
             <div className="w-56">
@@ -629,8 +680,15 @@ function TaskModal({ task, isNew, onSave, onDelete, onClose }) {
         </div>
 
         <div className="flex items-center justify-between bg-surface-page px-6 py-5">
-          {/* TODO M10 copy-prompt: "Copy as Prompt Context" button goes on the left. */}
-          <div />
+          {isNew ? (
+            <div />
+          ) : (
+            // Copies what is in the form right now, saved or not. Label never changes; the toast confirms.
+            <button type="button" onClick={() => onCopy({ ...task, ...form })} className={BTN_SECONDARY}>
+              <Copy className="h-4 w-4" {...ICON} />
+              Copy as Prompt Context
+            </button>
+          )}
           <div className="flex items-center gap-4">
             {!isNew && (
               <button
@@ -718,6 +776,33 @@ function Toast({ toast, onDismiss }) {
   );
 }
 
+// The toast sits in the browser's top layer (popover), so it also shows above an open modal
+// and its backdrop (Figma screen 06). Re-opening it puts it on top of the newest dialog.
+function ToastLayer({ toast, onDismiss }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el?.showPopover) return;
+    const open = el.matches(':popover-open');
+    if (open) el.hidePopover();
+    if (toast) el.showPopover();
+  }, [toast]);
+  return (
+    <>
+      <div role="status" aria-live="polite" className="sr-only">
+        {toast ? `${toast.title} ${toast.detail ?? ''}` : ''}
+      </div>
+      <div
+        ref={ref}
+        popover="manual"
+        className="fixed inset-auto bottom-6 right-8 m-0 overflow-visible border-0 bg-transparent p-0"
+      >
+        {toast && <Toast key={toast.id} toast={toast} onDismiss={onDismiss} />}
+      </div>
+    </>
+  );
+}
+
 // DESIGN.md §5: handoff toast. Taking a task back gets its own line.
 function handoffToast(assignee) {
   return assignee === ME
@@ -746,6 +831,15 @@ export default function App() {
       all.some((t) => t.id === task.id) ? all.map((t) => (t.id === task.id ? task : t)) : [...all, task],
     );
     setEditing(null);
+  }
+
+  async function copyPrompt(task) {
+    const ok = await copyText(toPrompt(task));
+    showToast(
+      ok
+        ? { icon: Copy, title: 'Prompt copied.', detail: 'Your replacement is ready to be briefed.' }
+        : { icon: X, title: "Couldn't copy.", detail: 'Your browser blocked the clipboard.' },
+    );
   }
 
   function deleteTask(id) {
@@ -783,13 +877,12 @@ export default function App() {
           isNew={editing.isNew}
           onSave={saveTask}
           onDelete={deleteTask}
+          onCopy={copyPrompt}
           onClose={() => setEditing(null)}
         />
       )}
 
-      <div role="status" aria-live="polite" className="fixed bottom-6 right-8 z-50">
-        {toast && <Toast key={toast.id} toast={toast} onDismiss={dismissToast} />}
-      </div>
+      <ToastLayer toast={toast} onDismiss={dismissToast} />
     </div>
   );
 }
