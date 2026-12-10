@@ -197,6 +197,22 @@ function newId() {
 
 // ---------- Board ----------
 
+// M6 tag-style: BUG = filled black, FEATURE = outlined (DESIGN.md §2, CLAUDE.md). No side stripes.
+function TypeChip({ type }) {
+  const isBug = type === 'bug';
+  const Icon = isBug ? Bug : SquareCode;
+  return (
+    <span
+      className={`inline-flex h-6 items-center gap-2 rounded px-2 text-badge font-medium uppercase ${
+        isBug ? 'bg-type-bug text-white' : 'border border-type-feature text-type-feature'
+      }`}
+    >
+      <Icon className="h-3.5 w-3.5" {...ICON} />
+      {isBug ? 'Bug' : 'Feature'}
+    </span>
+  );
+}
+
 function TaskCard({ task, onOpen }) {
   const isDone = task.status === 'done';
   return (
@@ -205,8 +221,9 @@ function TaskCard({ task, onOpen }) {
       onClick={onOpen}
       className={`block w-full rounded border border-line bg-surface-card p-4 text-left ${FOCUS_RING}`}
     >
+      <TypeChip type={task.type} />
       <span
-        className={`line-clamp-1 text-title font-medium ${
+        className={`mt-3 line-clamp-1 text-title font-medium ${
           isDone ? 'text-text-secondary' : 'text-text-primary'
         }`}
       >
@@ -242,7 +259,7 @@ function Tooltip({ text, children }) {
 }
 
 // Invisible stand-in card: gives the empty state exactly the height of a real card.
-const PLACEHOLDER_TASK = { id: 'placeholder', title: 'Placeholder', description: 'Placeholder', status: 'todo' };
+const PLACEHOLDER_TASK = { id: 'placeholder', title: 'Placeholder', description: 'Placeholder', type: 'feature', status: 'todo' };
 
 function EmptyColumn({ onAdd }) {
   return (
