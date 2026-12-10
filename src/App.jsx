@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Bot, Bug, Calendar, Check, ChevronDown, Clock, Copy, Plus, SquareCode, Trash2, TriangleAlert, User, X } from 'lucide-react';
+import { Bot, Bug, Calendar, Check, ChevronDown, Clock, Copy, ExternalLink, Plus, SquareCode, Trash2, TriangleAlert, User, X } from 'lucide-react';
 import logo from './assets/logo.svg';
 
 /**
@@ -735,6 +735,192 @@ function blankTask(status) {
   };
 }
 
+// ---------- Anchor Board (M11 project-deliverables) ----------
+
+// PRD §5 Anchor slots. url stays null until a link is pasted.
+const SEED_ANCHORS = [
+  { id: 'presentation', label: 'Presentation', url: null },
+  { id: 'demo', label: 'Demo', url: null },
+  { id: 'report', label: 'Report', url: null },
+  { id: 'documentation', label: 'Documentation', url: null },
+];
+
+// Only http(s) links are saved (CLAUDE.md). A bare domain gets https:// in front;
+// anything with another scheme (javascript:, data:, …) is rejected.
+function normalizeUrl(input) {
+  const raw = input.trim();
+  if (!raw) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const url = new URL(withScheme);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function shortUrl(href) {
+  const url = new URL(href);
+  return (url.host + url.pathname).replace(/\/$/, '');
+}
+
+function AnchorPopover({ anchor, onSave, onClose }) {
+  const [value, setValue] = useState(anchor.url ?? '');
+  const [error, setError] = useState(false);
+  const ref = useRef(null);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    const onPointer = (e) => !ref.current?.contains(e.target) && onClose();
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onPointer);
+    };
+  }, [onClose]);
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    const url = normalizeUrl(value);
+    if (!url) {
+      setError(true);
+      inputRef.current?.focus();
+      return;
+    }
+    onSave(url);
+  }
+
+  const hintId = `${anchor.id}-link-hint`;
+  return (
+    <div
+      ref={ref}
+      role="dialog"
+      aria-labelledby={`${anchor.id}-link-title`}
+      className="absolute left-0 right-0 top-full z-20 rounded-b border border-t-0 border-line bg-surface-card p-4 shadow-lg"
+    >
+      <form onSubmit={handleSubmit} noValidate>
+        <label id={`${anchor.id}-link-title`} htmlFor={`${anchor.id}-link`} className="block text-body text-text-muted">
+          {anchor.label} link
+        </label>
+        <input
+          ref={inputRef}
+          id={`${anchor.id}-link`}
+          type="url"
+          inputMode="url"
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setError(false);
+          }}
+          placeholder="https://"
+          aria-invalid={error}
+          aria-describedby={hintId}
+          className={`${FIELD} mt-3 px-3`}
+        />
+        <p id={hintId} className={`mt-3 text-xs ${error ? 'text-due-warning' : 'text-text-muted'}`}>
+          {error ? 'Only http:// or https:// links work here.' : 'Paste a link. Saved on this device.'}
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className={`inline-flex h-9 items-center rounded border border-line-strong bg-surface-card px-4 text-body font-semibold text-text-primary hover:bg-surface-page ${FOCUS_RING}`}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className={`inline-flex h-9 items-center rounded bg-brand-primary px-4 text-body font-semibold text-white ${FOCUS_RING}`}
+          >
+            Save link
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function AnchorSlot({ anchor, onChange }) {
+  const [editing, setEditing] = useState(false);
+  const triggerRef = useRef(null);
+  const close = useCallback(() => {
+    setEditing(false);
+    triggerRef.current?.focus();
+  }, []);
+
+  const slot = `flex w-full items-center justify-between gap-3 rounded border bg-surface-card px-4 py-3 text-left ${FOCUS_RING}`;
+  const text = (sub) => (
+    <span className="min-w-0">
+      <span className="block text-body font-semibold text-text-primary">{anchor.label}</span>
+      <span className="block truncate text-xs text-text-muted">{sub}</span>
+    </span>
+  );
+
+  return (
+    <div className="group relative">
+      {anchor.url ? (
+        <a
+          ref={triggerRef}
+          href={anchor.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`${slot} border-line hover:border-line-strong`}
+        >
+          {text(shortUrl(anchor.url))}
+          <ExternalLink className="h-4 w-4 shrink-0 text-text-secondary" {...ICON} />
+        </a>
+      ) : (
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => setEditing(true)}
+          aria-expanded={editing}
+          className={`${slot} ${editing ? 'border-brand-primary' : 'border-line hover:border-line-strong'}`}
+        >
+          {text('Add link')}
+          <Plus className="h-4 w-4 shrink-0 text-text-secondary" {...ICON} />
+        </button>
+      )}
+
+      {/* Not in Figma: a way to replace a wrong link. Shows on hover and keyboard focus. */}
+      {anchor.url && (
+        <button
+          type="button"
+          onClick={() => onChange(null)}
+          aria-label={`Remove ${anchor.label} link`}
+          className={`absolute right-10 top-1/2 hidden h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-text-secondary hover:bg-line group-focus-within:flex group-hover:flex ${FOCUS_RING}`}
+        >
+          <X className="h-4 w-4" {...ICON} />
+        </button>
+      )}
+
+      {editing && (
+        <AnchorPopover
+          anchor={anchor}
+          onClose={close}
+          onSave={(url) => {
+            onChange(url);
+            setEditing(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function AnchorBoard({ anchors, onChange }) {
+  return (
+    <section aria-label="Deliverables" className="grid grid-cols-4 gap-3 px-8 pt-6">
+      {anchors.map((anchor) => (
+        <AnchorSlot key={anchor.id} anchor={anchor} onChange={(url) => onChange(anchor.id, url)} />
+      ))}
+    </section>
+  );
+}
+
 // ---------- Toast (one pattern for every confirmation) ----------
 
 const TOAST_MS = 4000;
@@ -821,8 +1007,8 @@ export default function App() {
   const showToast = (t) => setToast({ ...t, id: newId() });
   const dismissToast = useCallback(() => setToast(null), []);
 
-  // TODO M11 project-deliverables:
-  //   const [anchors, setAnchors] = useLocalStorage('vibetracker.anchors', [...]);
+  const [anchors, setAnchors] = useLocalStorage('vibetracker.anchors', SEED_ANCHORS);
+  const setAnchorUrl = (id, url) => setAnchors((all) => all.map((a) => (a.id === id ? { ...a, url } : a)));
 
   function saveTask(task) {
     const before = tasks.find((t) => t.id === task.id);
@@ -856,9 +1042,9 @@ export default function App() {
         </div>
       </header>
 
-      {/* TODO M11 project-deliverables: render the Anchor Board (Presentation / Demo / Report / Documentation) above the board. */}
+      <AnchorBoard anchors={anchors} onChange={setAnchorUrl} />
 
-      <main className="grid grid-cols-4 gap-4 px-8 py-6">
+      <main className="grid grid-cols-4 gap-4 px-8 pb-6 pt-8">
         {STAGES.map((stage) => (
           <Column
             key={stage.id}
