@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Bot, Bug, Calendar, Check, ChevronDown, Clock, Copy, ExternalLink, Plus, SquareCode, Trash2, TriangleAlert, User, X } from 'lucide-react';
 import logo from './assets/logo.svg';
 import ReplaceAvatar, { stageForScore } from './ReplaceAvatar.jsx';
@@ -1171,29 +1172,26 @@ function Toast({ toast, onDismiss }) {
   );
 }
 
-// The toast sits in the browser's top layer (popover), so it also shows above an open modal
-// and its backdrop (Figma screen 06). Re-opening it puts it on top of the newest dialog.
-function ToastLayer({ toast, onDismiss }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el?.showPopover) return;
-    const open = el.matches(':popover-open');
-    if (open) el.hidePopover();
-    if (toast) el.showPopover();
-  }, [toast]);
+// An open modal <dialog> makes everything outside it inert, so a toast next to it could be
+// seen but not clicked. While a dialog is open, the toast renders inside the newest one
+// (same spot, above the backdrop, Figma screen 06); otherwise it sits on the page.
+function ToastLayer({ toast, onDismiss, modalKey }) {
+  const [host, setHost] = useState(null);
+  useLayoutEffect(() => {
+    const dialogs = document.querySelectorAll('dialog');
+    setHost(dialogs[dialogs.length - 1] ?? null);
+  }, [toast, modalKey]);
+  const box = toast && (
+    <div className="fixed bottom-6 right-8 z-50">
+      <Toast key={toast.id} toast={toast} onDismiss={onDismiss} />
+    </div>
+  );
   return (
     <>
       <div role="status" aria-live="polite" className="sr-only">
         {toast ? `${toast.title} ${toast.detail ?? ''}` : ''}
       </div>
-      <div
-        ref={ref}
-        popover="manual"
-        className="fixed inset-auto bottom-6 right-8 m-0 overflow-visible border-0 bg-transparent p-0"
-      >
-        {toast && <Toast key={toast.id} toast={toast} onDismiss={onDismiss} />}
-      </div>
+      {host?.isConnected ? createPortal(box, host) : box}
     </>
   );
 }
@@ -1351,7 +1349,7 @@ export default function App() {
         <ReplacedModal percent={score} onUndo={undoDelegation} onClose={() => setReplacedOpen(false)} />
       )}
 
-      <ToastLayer toast={toast} onDismiss={dismissToast} />
+      <ToastLayer toast={toast} onDismiss={dismissToast} modalKey={`${editing?.task.id}-${replacedOpen}`} />
     </div>
   );
 }
