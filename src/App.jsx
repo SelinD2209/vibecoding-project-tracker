@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { Bot } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Bot, Bug, Calendar, Check, ChevronDown, Plus, SquareCode, Trash2, User, X } from 'lucide-react';
 import logo from './assets/logo.svg';
 
 /**
@@ -176,73 +176,395 @@ function createSeedTasks() {
 
 const SEED_TASKS = createSeedTasks();
 
-function TaskCard({ task }) {
+// The person using the tracker. Stored as this name, shown as "Me".
+const ME = TEAM[0];
+const displayName = (name) => (name === ME ? 'Me' : name);
+
+const ICON = { strokeWidth: 1.5, absoluteStrokeWidth: true, 'aria-hidden': true };
+const FOCUS_RING =
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary';
+
+function formatCreated(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d)
+    .toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    .toUpperCase();
+}
+
+function newId() {
+  return window.crypto?.randomUUID ? window.crypto.randomUUID() : String(Date.now());
+}
+
+// ---------- Board ----------
+
+function TaskCard({ task, onOpen }) {
   const isDone = task.status === 'done';
   return (
-    <article className="rounded border border-line bg-surface-card p-4">
-      <h3
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`block w-full rounded border border-line bg-surface-card p-4 text-left ${FOCUS_RING}`}
+    >
+      <span
         className={`line-clamp-1 text-title font-medium ${
           isDone ? 'text-text-secondary' : 'text-text-primary'
         }`}
       >
         {task.title}
-      </h3>
+      </span>
       {task.description && (
-        <p
+        <span
           className={`mt-1 line-clamp-1 text-body ${
             isDone ? 'text-text-muted' : 'text-text-secondary'
           }`}
         >
           {task.description}
-        </p>
+        </span>
       )}
-    </article>
+    </button>
+  );
+}
+
+// Same dark tooltip for every icon button (CLAUDE.md). Shows on hover and focus.
+function Tooltip({ text, children }) {
+  return (
+    <span className="group relative inline-flex">
+      {children}
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute left-1/2 top-full z-10 mt-2 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-brand-primary px-3 py-2 text-body font-medium text-white group-focus-within:block group-hover:block"
+      >
+        <span className="absolute -top-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-brand-primary" />
+        {text}
+      </span>
+    </span>
   );
 }
 
 // Invisible stand-in card: gives the empty state exactly the height of a real card.
 const PLACEHOLDER_TASK = { id: 'placeholder', title: 'Placeholder', description: 'Placeholder', status: 'todo' };
 
-function EmptyColumn() {
+function EmptyColumn({ onAdd }) {
   return (
     <div className="grid">
       <div className="invisible col-start-1 row-start-1" aria-hidden="true">
         <TaskCard task={PLACEHOLDER_TASK} />
       </div>
       <div className="col-start-1 row-start-1 flex flex-col items-center justify-center rounded border border-dashed border-line-strong text-center">
-        <Bot className="h-6 w-6 text-text-muted" strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+        <Bot className="h-6 w-6 text-text-muted" {...ICON} />
         <p className="mt-1 text-title font-medium text-text-primary">No agents running.</p>
+        <button
+          type="button"
+          onClick={onAdd}
+          className={`mt-1 inline-flex items-center gap-2 rounded px-2 text-body font-semibold text-text-primary hover:bg-line ${FOCUS_RING}`}
+        >
+          <Plus className="h-4 w-4" {...ICON} />
+          Assign a task
+        </button>
       </div>
     </div>
   );
 }
 
-function Column({ stage, tasks }) {
+function Column({ stage, tasks, onAdd, onOpen }) {
   return (
     <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`col-${stage.id}`}>
-      <h2 id={`col-${stage.id}`} className="flex items-baseline gap-2 text-base">
-        <span className="font-semibold text-text-primary">{stage.label}</span>
-        <span className="text-text-muted">
-          ·<span className="ml-1" aria-label={`${tasks.length} tasks`}>{tasks.length}</span>
-        </span>
-      </h2>
+      <div className="flex items-center justify-between">
+        <h2 id={`col-${stage.id}`} className="flex items-baseline gap-2 text-base">
+          <span className="font-semibold text-text-primary">{stage.label}</span>
+          <span className="text-text-muted">
+            ·<span className="ml-1" aria-label={`${tasks.length} tasks`}>{tasks.length}</span>
+          </span>
+        </h2>
+        <Tooltip text="Add task">
+          <button
+            type="button"
+            onClick={onAdd}
+            aria-label={`Add task to ${stage.label}`}
+            className={`flex h-7 w-7 items-center justify-center rounded text-text-secondary hover:bg-line hover:text-text-primary focus-visible:bg-line ${FOCUS_RING}`}
+          >
+            <Plus className="h-4 w-4" {...ICON} />
+          </button>
+        </Tooltip>
+      </div>
       {tasks.length === 0 ? (
-        <EmptyColumn />
+        <EmptyColumn onAdd={onAdd} />
       ) : (
-        tasks.map((task) => <TaskCard key={task.id} task={task} />)
+        tasks.map((task) => <TaskCard key={task.id} task={task} onOpen={() => onOpen(task)} />)
       )}
     </section>
   );
 }
 
-export default function App() {
-  const [tasks] = useLocalStorage('vibetracker.tasks', SEED_TASKS);
+// ---------- Modal (M5 crud-modal) ----------
 
-  // TODO M5 crud-modal:
-  //   const [editing, setEditing] = useState(null);
-  //
+// Native <dialog>: focus trap, Esc and top layer for free.
+function Dialog({ onClose, labelledBy, className, children }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    // React's autoFocus runs before showModal(), so focus the marked field ourselves.
+    dialog.querySelector('[data-autofocus]')?.focus();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={labelledBy}
+      onCancel={(e) => {
+        e.preventDefault();
+        e.stopPropagation(); // Esc in the delete dialog must not also close the task modal
+        onClose();
+      }}
+      className={`m-auto bg-surface-card p-0 text-text-primary shadow-xl backdrop:bg-brand-primary/20 ${className}`}
+    >
+      {children}
+    </dialog>
+  );
+}
+
+const BTN_PRIMARY = `inline-flex h-11 items-center gap-2 rounded bg-brand-primary px-4 text-body font-semibold text-white ${FOCUS_RING}`;
+const BTN_SECONDARY = `inline-flex h-11 items-center gap-2 rounded border border-line-strong bg-surface-card px-4 text-body font-semibold text-text-primary hover:bg-surface-page ${FOCUS_RING}`;
+const FIELD = `h-11 w-full rounded border border-line-strong bg-surface-card text-title text-text-primary placeholder:text-text-muted ${FOCUS_RING}`;
+const LABEL = 'mb-2 block text-body font-semibold text-text-primary';
+
+function SelectField({ id, label, value, onChange, options, icon: Icon }) {
+  return (
+    <div>
+      <label htmlFor={id} className={LABEL}>
+        {label}
+      </label>
+      <div className="relative">
+        {Icon && (
+          <Icon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-primary" {...ICON} />
+        )}
+        <select
+          id={id}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${FIELD} appearance-none pr-10 ${Icon ? 'pl-10' : 'pl-3'}`}
+        >
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" {...ICON} />
+      </div>
+    </div>
+  );
+}
+
+function DeleteConfirm({ title, onCancel, onConfirm }) {
+  return (
+    <Dialog onClose={onCancel} labelledBy="delete-title" className="w-full max-w-md rounded-lg">
+      <div className="p-6">
+        <h2 id="delete-title" className="text-xl font-semibold">
+          Delete “{title}”?
+        </h2>
+        <p className="mt-4 text-sm text-text-secondary">You can't replace this decision.</p>
+        <div className="mt-6 flex justify-end gap-2">
+          <button type="button" onClick={onCancel} className={BTN_SECONDARY} data-autofocus>
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className={`inline-flex h-11 items-center rounded bg-destructive px-4 text-body font-semibold text-white ${FOCUS_RING}`}
+          >
+            Delete task
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function TaskModal({ task, isNew, onSave, onDelete, onClose }) {
+  const [form, setForm] = useState(task);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const set = (field) => (value) => setForm((f) => ({ ...f, [field]: value }));
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    if (!form.title.trim()) {
+      e.currentTarget.elements['task-title'].focus();
+      return;
+    }
+    onSave({ ...form, title: form.title.trim(), description: form.description.trim() });
+  }
+
+  return (
+    <Dialog onClose={onClose} labelledBy="task-modal-title" className="w-full max-w-4xl rounded">
+      <form onSubmit={handleSubmit}>
+        <div className="p-6">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-badge font-medium uppercase text-text-muted">
+                {isNew ? `New task · ${STAGES.find((s) => s.id === task.status)?.label}` : `Created ${formatCreated(task.createdDate)}`}
+              </p>
+              <h2 id="task-modal-title" className="mt-1 text-wordmark font-semibold">
+                {isNew ? 'New task' : 'Edit task'}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className={`mt-4 flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-line ${FOCUS_RING}`}
+            >
+              <X className="h-5 w-5" {...ICON} />
+            </button>
+          </div>
+
+          <div className="mt-6">
+            <label htmlFor="task-title" className={LABEL}>
+              Title
+            </label>
+            <input
+              id="task-title"
+              required
+              data-autofocus
+              value={form.title}
+              onChange={(e) => set('title')(e.target.value)}
+              placeholder="What needs doing?"
+              className={`${FIELD} px-3`}
+            />
+          </div>
+
+          <div className="mt-6">
+            <label htmlFor="task-description" className={LABEL}>
+              Description
+            </label>
+            <textarea
+              id="task-description"
+              rows={2}
+              value={form.description}
+              onChange={(e) => set('description')(e.target.value)}
+              placeholder="A sentence or two. Future you will thank you."
+              className={`${FIELD} h-16 resize-none px-3 py-3 leading-5`}
+            />
+          </div>
+
+          <div className="mt-6 grid grid-cols-4 gap-3">
+            <SelectField
+              id="task-type"
+              label="Type"
+              value={form.type}
+              onChange={set('type')}
+              icon={form.type === 'bug' ? Bug : SquareCode}
+              options={[
+                { value: 'feature', label: 'feature' },
+                { value: 'bug', label: 'bug' },
+              ]}
+            />
+            <SelectField
+              id="task-status"
+              label="Status"
+              value={form.status}
+              onChange={set('status')}
+              options={STAGES.map((s) => ({ value: s.id, label: s.label }))}
+            />
+            <SelectField
+              id="task-assignee"
+              label="Assignee"
+              value={form.assignee}
+              onChange={set('assignee')}
+              icon={form.assignee === ME ? User : Bot}
+              options={TEAM.map((name) => ({ value: name, label: displayName(name) }))}
+            />
+            <div>
+              <label htmlFor="task-due" className={LABEL}>
+                Due date
+              </label>
+              <div className="relative">
+                <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" {...ICON} />
+                <input
+                  id="task-due"
+                  type="date"
+                  value={form.dueDate ?? ''}
+                  onChange={(e) => set('dueDate')(e.target.value || null)}
+                  onClick={(e) => e.currentTarget.showPicker?.()}
+                  className={`${FIELD} pl-10 pr-3 [&::-webkit-calendar-picker-indicator]:hidden`}
+                />
+              </div>
+            </div>
+          </div>
+          {/* TODO M9 context: Context briefing + "Last worked in" go here (Figma screen 04/05). */}
+        </div>
+
+        <div className="flex items-center justify-between bg-surface-page px-6 py-5">
+          {/* TODO M10 copy-prompt: "Copy as Prompt Context" button goes on the left. */}
+          <div />
+          <div className="flex items-center gap-4">
+            {!isNew && (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className={`inline-flex h-11 items-center gap-2 rounded px-2 text-body font-semibold text-destructive ${FOCUS_RING}`}
+              >
+                <Trash2 className="h-4 w-4" {...ICON} />
+                Delete
+              </button>
+            )}
+            <button type="submit" className={BTN_PRIMARY}>
+              <Check className="h-4 w-4" {...ICON} />
+              {isNew ? 'Create task' : 'Save'}
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {confirmDelete && (
+        <DeleteConfirm
+          title={task.title}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => onDelete(task.id)}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+function blankTask(status) {
+  return {
+    id: newId(),
+    title: '',
+    description: '',
+    type: 'feature',
+    status,
+    assignee: ME,
+    dueDate: null,
+    createdDate: isoDate(0),
+    context: '',
+    contextTool: 'Claude',
+    contextUpdatedAt: null,
+  };
+}
+
+// ---------- App ----------
+
+export default function App() {
+  const [tasks, setTasks] = useLocalStorage('vibetracker.tasks', SEED_TASKS);
+  // { task, isNew } while the modal is open, otherwise null.
+  const [editing, setEditing] = useState(null);
+
   // TODO M11 project-deliverables:
   //   const [anchors, setAnchors] = useLocalStorage('vibetracker.anchors', [...]);
+
+  function saveTask(task) {
+    setTasks((all) =>
+      all.some((t) => t.id === task.id) ? all.map((t) => (t.id === task.id ? task : t)) : [...all, task],
+    );
+    setEditing(null);
+  }
+
+  function deleteTask(id) {
+    setTasks((all) => all.filter((t) => t.id !== id));
+    setEditing(null);
+  }
 
   return (
     <div className="min-h-screen bg-surface-page font-sans text-text-primary">
@@ -255,20 +577,28 @@ export default function App() {
 
       {/* TODO M11 project-deliverables: render the Anchor Board (Presentation / Demo / Report / Documentation) above the board. */}
 
-      {/*
-        TODO M5 crud-modal:
-          Add a "+" button that opens a modal with every Task field.
-          Clicking a card should open the same modal in edit mode.
-      */}
       <main className="grid grid-cols-4 gap-4 px-8 py-6">
         {STAGES.map((stage) => (
           <Column
             key={stage.id}
             stage={stage}
             tasks={tasks.filter((t) => t.status === stage.id)}
+            onAdd={() => setEditing({ task: blankTask(stage.id), isNew: true })}
+            onOpen={(task) => setEditing({ task, isNew: false })}
           />
         ))}
       </main>
+
+      {editing && (
+        <TaskModal
+          key={editing.task.id}
+          task={editing.task}
+          isNew={editing.isNew}
+          onSave={saveTask}
+          onDelete={deleteTask}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }
