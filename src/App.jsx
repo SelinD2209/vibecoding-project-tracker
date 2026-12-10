@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Bot, Bug, Calendar, Check, ChevronDown, Clock, Copy, ExternalLink, Plus, SquareCode, Trash2, TriangleAlert, User, X } from 'lucide-react';
 import logo from './assets/logo.svg';
+import ReplaceAvatar, { stageForScore } from './ReplaceAvatar.jsx';
 
 /**
  * Vibecoding Project Tracker — starter scaffold.
@@ -271,6 +272,43 @@ async function copyText(text) {
   }
 }
 
+// ---------- M12 secret-sauce: derived state ----------
+
+// A human is needed: mine, waiting for review, overdue, or no context for the next AI (CLAUDE.md).
+function needsYou(task) {
+  return (
+    task.status !== 'done' &&
+    (task.assignee === ME ||
+      task.status === 'review' ||
+      dueState(task) === 'overdue' ||
+      !(task.context ?? '').trim())
+  );
+}
+
+// Replaced score: mine = 0, AI in review = 0.5, AI otherwise = 1. Average over all tasks, in %.
+function replacedScore(tasks) {
+  if (tasks.length === 0) return 0;
+  const sum = tasks.reduce(
+    (acc, t) => acc + (t.assignee === ME ? 0 : t.status === 'review' ? 0.5 : 1),
+    0,
+  );
+  return Math.round((sum / tasks.length) * 100);
+}
+
+const DELEGATE_TO = 'Claude';
+
+// Tasks "Delegate everything" would change: open work (not Review/Done) that isn't already with Claude in progress.
+function delegatable(tasks) {
+  return tasks.filter(
+    (t) =>
+      t.status !== 'done' &&
+      t.status !== 'review' &&
+      !(t.assignee === DELEGATE_TO && t.status === 'in-progress'),
+  );
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 // ---------- Board ----------
 
 // M6 tag-style: BUG = filled black, FEATURE = outlined (DESIGN.md §2, CLAUDE.md). No side stripes.
@@ -289,14 +327,27 @@ function TypeChip({ type }) {
   );
 }
 
-function TaskCard({ task, onOpen }) {
+const DRAG_TYPE = 'application/x-replaceme-task';
+
+function TaskCard({ task, onOpen, onDragStart, onDragEnd }) {
   const isDone = task.status === 'done';
-  // TODO needs-you (later milestone): 2 px orange frame when a human is needed (CLAUDE.md needsYou).
+  // M12: 2 px orange frame = a human is needed. Inset ring keeps every card the same height.
+  const frame = needsYou(task) ? 'border-brand-accent ring-1 ring-inset ring-brand-accent' : 'border-line';
+  const draggable = Boolean(onDragStart);
   return (
     <button
       type="button"
       onClick={onOpen}
-      className={`block w-full rounded border border-line bg-surface-card p-4 text-left ${FOCUS_RING}`}
+      draggable={draggable}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(DRAG_TYPE, task.id);
+        e.dataTransfer.effectAllowed = 'move';
+        onDragStart?.();
+      }}
+      onDragEnd={onDragEnd}
+      className={`block w-full rounded border bg-surface-card p-4 text-left ${frame} ${
+        draggable ? 'cursor-grab active:cursor-grabbing' : ''
+      } ${FOCUS_RING}`}
     >
       <TypeChip type={task.type} />
       <span
@@ -387,7 +438,15 @@ function DueBadge({ task }) {
 // Invisible stand-in card: gives the empty state exactly the height of a real card.
 const PLACEHOLDER_TASK = { id: 'placeholder', title: 'Placeholder', description: 'Placeholder', type: 'feature', status: 'todo', assignee: 'Selin' };
 
-function EmptyColumn({ onAdd }) {
+// CLAUDE.md empty states: Everything / Needs-you filter / To Do right after Delegate.
+const EMPTY_COPY = {
+  everything: { title: 'No agents running.' },
+  'needs-you': { title: 'Nothing here needs you.', detail: 'The machines have it.' },
+  delegated: { title: 'Nothing left for you.', detail: 'Enjoy it while it lasts.' },
+};
+
+function EmptyColumn({ variant = 'everything', onAdd }) {
+  const copy = EMPTY_COPY[variant];
   return (
     <div className="grid">
       <div className="invisible col-start-1 row-start-1" aria-hidden="true">
@@ -395,23 +454,46 @@ function EmptyColumn({ onAdd }) {
       </div>
       <div className="col-start-1 row-start-1 flex flex-col items-center justify-center rounded border border-dashed border-line-strong text-center">
         <Bot className="h-6 w-6 text-text-muted" {...ICON} />
-        <p className="mt-1 text-title font-medium text-text-primary">No agents running.</p>
-        <button
-          type="button"
-          onClick={onAdd}
-          className={`mt-1 inline-flex items-center gap-2 rounded px-2 text-body font-semibold text-text-primary hover:bg-line ${FOCUS_RING}`}
-        >
-          <Plus className="h-4 w-4" {...ICON} />
-          Assign a task
-        </button>
+        <p className="mt-1 text-title font-medium text-text-primary">{copy.title}</p>
+        {copy.detail && <p className="text-body text-text-muted">{copy.detail}</p>}
+        {variant === 'everything' && (
+          <button
+            type="button"
+            onClick={onAdd}
+            className={`mt-1 inline-flex items-center gap-2 rounded px-2 text-body font-semibold text-text-primary hover:bg-line ${FOCUS_RING}`}
+          >
+            <Plus className="h-4 w-4" {...ICON} />
+            Assign a task
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
-function Column({ stage, tasks, onAdd, onOpen }) {
+function Column({ stage, tasks, emptyVariant, onAdd, onOpen, drag }) {
+  const isTarget = drag.over === stage.id;
   return (
-    <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`col-${stage.id}`}>
+    <section
+      aria-labelledby={`col-${stage.id}`}
+      // M12 drag & drop (native HTML5): dropping a card here sets its status.
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (!isTarget) drag.setOver(stage.id);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) drag.setOver(null);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        drag.drop(e.dataTransfer.getData(DRAG_TYPE), stage.id);
+      }}
+      className={`flex min-w-0 flex-col gap-4 rounded ${
+        isTarget ? 'outline-dashed outline-2 outline-offset-4 outline-due-neutral' : ''
+      }`}
+    >
       <div className="flex items-center justify-between">
         <h2 id={`col-${stage.id}`} className="flex items-baseline gap-2 text-base">
           <span className="font-semibold text-text-primary">{stage.label}</span>
@@ -431,9 +513,17 @@ function Column({ stage, tasks, onAdd, onOpen }) {
         </Tooltip>
       </div>
       {tasks.length === 0 ? (
-        <EmptyColumn onAdd={onAdd} />
+        <EmptyColumn variant={emptyVariant} onAdd={onAdd} />
       ) : (
-        tasks.map((task) => <TaskCard key={task.id} task={task} onOpen={() => onOpen(task)} />)
+        tasks.map((task) => (
+          <TaskCard
+            key={task.id}
+            task={task}
+            onOpen={() => onOpen(task)}
+            onDragStart={drag.start}
+            onDragEnd={drag.end}
+          />
+        ))
       )}
     </section>
   );
@@ -921,6 +1011,151 @@ function AnchorBoard({ anchors, onChange }) {
   );
 }
 
+// ---------- M12: header (score + delegate), filter, replaced modal ----------
+
+function ScoreBadge({ percent, withTooltip = false }) {
+  const { stage, name } = stageForScore(percent);
+  const label = `${percent}% of your tasks are handled by AI`;
+  const badge = (
+    <span
+      role="img"
+      aria-label={label}
+      tabIndex={withTooltip ? 0 : undefined}
+      className={`flex h-11 items-center gap-2 rounded bg-surface-page pl-3 pr-4 ${FOCUS_RING}`}
+    >
+      <ReplaceAvatar stage={stage} className="text-text-primary" />
+      <span className="text-base font-semibold text-text-primary">{percent}%</span>
+      <span className="text-body text-text-muted">{name}</span>
+    </span>
+  );
+  return withTooltip ? <Tooltip text={label}>{badge}</Tooltip> : badge;
+}
+
+function DelegateButton({ count, onDelegate }) {
+  const disabled = count === 0;
+  return (
+    <span className="group relative inline-flex">
+      <button
+        type="button"
+        aria-disabled={disabled}
+        aria-describedby="delegate-tooltip"
+        onClick={() => !disabled && onDelegate()}
+        className={`inline-flex h-11 items-center gap-2 rounded px-4 text-body font-semibold text-white ${
+          disabled ? 'cursor-not-allowed bg-text-muted' : 'bg-brand-primary'
+        } ${FOCUS_RING}`}
+      >
+        <ReplaceAvatar stage="robot" cutout="#111111" className="h-5 w-5 text-white" />
+        Delegate everything to {DELEGATE_TO}
+      </button>
+      {/* Own tooltip (no title attribute), instant on hover and keyboard focus (Figma screen 09). */}
+      <span
+        id="delegate-tooltip"
+        role="tooltip"
+        className="pointer-events-none absolute right-0 top-full z-30 mt-2 hidden w-72 rounded-lg bg-brand-primary px-4 py-3 text-body text-white group-focus-within:block group-hover:block"
+      >
+        <span className="absolute -top-1 right-8 h-2 w-2 rotate-45 bg-brand-primary" />
+        {disabled ? (
+          <>
+            <span className="block font-medium">Nothing left to delegate.</span>
+            <span className="mt-2 block text-text-on-dark-muted">
+              Every open task is already with {DELEGATE_TO}. Review and Done stay with you.
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="block font-medium">
+              Hands {plural(count, 'open task')} to {DELEGATE_TO} and moves {count === 1 ? 'it' : 'them'} to In Progress.
+            </span>
+            <span className="mt-2 block text-text-on-dark-muted">
+              Review and Done stay. The prompt goes to your clipboard.
+            </span>
+          </>
+        )}
+      </span>
+    </span>
+  );
+}
+
+function FilterPills({ filter, setFilter, needsYouCount }) {
+  const pill = (active) =>
+    `inline-flex h-10 items-center rounded px-3 text-body font-semibold ${FOCUS_RING} ${
+      active ? 'bg-brand-primary text-white' : 'border border-line-strong bg-surface-card text-text-secondary'
+    }`;
+  return (
+    <div role="group" aria-label="Filter" className="flex gap-2 px-8 pt-8">
+      <button
+        type="button"
+        aria-pressed={filter === 'needs-you'}
+        onClick={() => setFilter('needs-you')}
+        className={pill(filter === 'needs-you')}
+      >
+        Needs you
+        <span className={`ml-1 font-normal ${filter === 'needs-you' ? 'text-text-on-dark-muted' : 'text-text-muted'}`}>
+          · {needsYouCount}
+        </span>
+      </button>
+      <button
+        type="button"
+        aria-pressed={filter === 'everything'}
+        onClick={() => setFilter('everything')}
+        className={pill(filter === 'everything')}
+      >
+        Everything
+      </button>
+    </div>
+  );
+}
+
+// Optional last step of M12 (Figma screen 11). No animation; the toast sits above its backdrop.
+function ReplacedModal({ percent, onUndo, onClose }) {
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  return (
+    <Dialog onClose={onClose} labelledBy="replaced-title" className="w-full max-w-4xl rounded-xl">
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Back to board"
+        data-autofocus
+        className={`absolute right-6 top-6 flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-line ${FOCUS_RING}`}
+      >
+        <X className="h-5 w-5" {...ICON} />
+      </button>
+      <div className="flex items-center gap-10 p-8">
+        <video
+          src="/reel.mp4"
+          autoPlay={!reduceMotion}
+          muted
+          loop
+          playsInline
+          aria-hidden="true"
+          className="aspect-[9/16] w-80 shrink-0 rounded-lg bg-brand-primary object-cover"
+        />
+        <div>
+          <div className="inline-flex">
+            <ScoreBadge percent={percent} />
+          </div>
+          <h2 id="replaced-title" className="mt-6 text-5xl font-semibold text-text-primary">
+            Your new job.
+          </h2>
+          <p className="mt-4 text-title text-text-secondary">Claude has your tasks. You have time.</p>
+          <div className="mt-8 flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onUndo}
+              className={`h-11 rounded px-3 text-body font-semibold text-text-primary underline underline-offset-4 ${FOCUS_RING}`}
+            >
+              Undo
+            </button>
+            <a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer" className={BTN_PRIMARY}>
+              Open Claude ↗
+            </a>
+          </div>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 // ---------- Toast (one pattern for every confirmation) ----------
 
 const TOAST_MS = 4000;
@@ -1007,6 +1242,17 @@ export default function App() {
   const showToast = (t) => setToast({ ...t, id: newId() });
   const dismissToast = useCallback(() => setToast(null), []);
 
+  // M12: filter, last delegation (React state only, for Undo), replaced modal, drag & drop.
+  const [filter, setFilter] = useState('everything');
+  const [lastDelegation, setLastDelegation] = useState(null);
+  const [replacedOpen, setReplacedOpen] = useState(false);
+  const [dragOver, setDragOver] = useState(null);
+
+  const score = replacedScore(tasks);
+  const needsYouCount = tasks.filter(needsYou).length;
+  const toDelegate = delegatable(tasks);
+  const visibleTasks = filter === 'needs-you' ? tasks.filter(needsYou) : tasks;
+
   const [anchors, setAnchors] = useLocalStorage('vibetracker.anchors', SEED_ANCHORS);
   const setAnchorUrl = (id, url) => setAnchors((all) => all.map((a) => (a.id === id ? { ...a, url } : a)));
 
@@ -1028,6 +1274,51 @@ export default function App() {
     );
   }
 
+  async function delegateEverything() {
+    if (toDelegate.length === 0) return;
+    const ids = new Set(toDelegate.map((t) => t.id));
+    setLastDelegation(toDelegate.map(({ id, status, assignee }) => ({ id, status, assignee })));
+    const updated = tasks.map((t) =>
+      ids.has(t.id) ? { ...t, assignee: DELEGATE_TO, status: 'in-progress' } : t,
+    );
+    const n = ids.size;
+    // One combined prompt: a short intro, then the M10 prompt for every handed-off task.
+    const prompt = [
+      `I'm handing you ${plural(n, 'task')} from my replaceme board. Work through them one by one.`,
+      ...updated.filter((t) => ids.has(t.id)).map(toPrompt),
+    ].join('\n\n---\n\n');
+    const copied = copyText(prompt); // start inside the click, before any re-render
+    setTasks(updated);
+    setReplacedOpen(true);
+    showToast(
+      (await copied)
+        ? { icon: Bot, title: `${plural(n, 'prompt')} copied.`, detail: 'Your replacement is ready to be briefed.' }
+        : { icon: X, title: "Couldn't copy.", detail: 'Your browser blocked the clipboard.' },
+    );
+  }
+
+  function undoDelegation() {
+    if (!lastDelegation) return;
+    const before = new Map(lastDelegation.map((s) => [s.id, s]));
+    setTasks((all) =>
+      all.map((t) => (before.has(t.id) ? { ...t, status: before.get(t.id).status, assignee: before.get(t.id).assignee } : t)),
+    );
+    setLastDelegation(null);
+    setReplacedOpen(false);
+    showToast({ icon: User, title: 'Undone.', detail: 'Still not replaced. Your tasks are back.' });
+  }
+
+  const drag = {
+    over: dragOver,
+    setOver: setDragOver,
+    start: () => {},
+    end: () => setDragOver(null),
+    drop: (id, status) => {
+      setDragOver(null);
+      setTasks((all) => all.map((t) => (t.id === id && t.status !== status ? { ...t, status } : t)));
+    },
+  };
+
   function deleteTask(id) {
     setTasks((all) => all.filter((t) => t.id !== id));
     setEditing(null);
@@ -1035,21 +1326,36 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-surface-page font-sans text-text-primary">
-      <header className="bg-surface-card px-8 py-6">
+      <header className="flex items-center justify-between bg-surface-card px-8 py-6">
         <div className="flex h-10 items-center gap-2">
           <img src={logo} alt="" className="h-7 w-7" />
           <h1 className="text-wordmark font-semibold text-text-primary">replaceme</h1>
+        </div>
+        {/* Score next to the button on purpose: click → score goes up (CLAUDE.md). */}
+        <div className="flex items-center gap-3">
+          <ScoreBadge percent={score} withTooltip />
+          <DelegateButton count={toDelegate.length} onDelegate={delegateEverything} />
         </div>
       </header>
 
       <AnchorBoard anchors={anchors} onChange={setAnchorUrl} />
 
-      <main className="grid grid-cols-4 gap-4 px-8 pb-6 pt-8">
+      <FilterPills filter={filter} setFilter={setFilter} needsYouCount={needsYouCount} />
+
+      <main className="grid grid-cols-4 gap-4 px-8 pb-6 pt-6">
         {STAGES.map((stage) => (
           <Column
             key={stage.id}
             stage={stage}
-            tasks={tasks.filter((t) => t.status === stage.id)}
+            tasks={visibleTasks.filter((t) => t.status === stage.id)}
+            emptyVariant={
+              filter === 'needs-you'
+                ? 'needs-you'
+                : stage.id === 'todo' && lastDelegation
+                  ? 'delegated'
+                  : 'everything'
+            }
+            drag={drag}
             onAdd={() => setEditing({ task: blankTask(stage.id), isNew: true })}
             onOpen={(task) => setEditing({ task, isNew: false })}
           />
@@ -1066,6 +1372,10 @@ export default function App() {
           onCopy={copyPrompt}
           onClose={() => setEditing(null)}
         />
+      )}
+
+      {replacedOpen && (
+        <ReplacedModal percent={score} onUndo={undoDelegation} onClose={() => setReplacedOpen(false)} />
       )}
 
       <ToastLayer toast={toast} onDismiss={dismissToast} />
