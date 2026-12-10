@@ -44,7 +44,7 @@ export const STAGES = [
 
 // Replace these placeholders with your name and your AI teammates from PRD §8 before M4.
 // They become the only valid values for `Task.assignee`.
-export const TEAM = ['Your name', 'AI teammate 1', 'AI teammate 2'];
+export const TEAM = ['Selin', 'Claude'];
 
 /**
  * A tiny localStorage hook — survives reloads, no library needed.
@@ -91,8 +91,7 @@ export default function App() {
             Vibecoding Project Tracker
           </h1>
           <p className="text-sm text-slate-500">
-            {/* Replace this line with your tracker name from PRD §11. */}
-            Starter
+            ReplaceMe · The Kanban board that remembers every prompt, so one day it won't need you anymore.
           </p>
         </div>
       </header>

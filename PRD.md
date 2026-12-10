@@ -95,10 +95,10 @@ You build this tracker on your own, but you don't vibecode alone: the AI tools y
 
 | Slot | Name | Role |
 |---|---|---|
-| You | `<TODO your name>` | GitHub handle: `<TODO>` |
-| AI teammate 1 | `<TODO e.g. Claude>` | `<TODO what you hand it, e.g. "scaffolding and refactors">` |
-| AI teammate 2 | `<TODO e.g. Cursor>` | `<TODO>` |
-| AI teammate 3 (optional) | `<TODO>` | `<TODO>` |
+| You | Selin | GitHub handle: `SelinD2209` |
+| AI teammate 1 | Claude | Scaffolding, board + modal, refactors, Markdown serialization for the Context field |
+| AI teammate 2 | — (not used) | — |
+| AI teammate 3 (optional) | — (not used) | — |
 
 These names become the **only** allowed values for `Task.assignee`. No auth, just a dropdown. Copy the same names into the `TEAM` constant in `src/App.jsx`.
 
@@ -111,14 +111,14 @@ You own every milestone. Work through them in this order. The last column is opt
 | # | Tag | Title | Lead AI teammate (optional) |
 |---|---|---|---|
 | 3 | `design-done` | Design system + voice (DESIGN.md) | none: design taste is yours |
-| 4 | `data-model` | Task model + board view | `<TODO>` |
-| 5 | `crud-modal` | Add / edit / delete modal | `<TODO>` |
-| 6 | `tag-style` | Feature / bug colors | `<TODO>` |
-| 7 | `task-owner` | Owner indicator + handoff (you or an AI teammate) | `<TODO>` |
-| 8 | `due-tint` | Due-date color tinting | `<TODO>` |
-| 9 | `context` | Context field on the task modal | `<TODO>` |
-| 10 | `copy-prompt` | "Copy as Prompt Context" button | `<TODO>` |
-| 11 | `project-deliverables` | Deliverable Anchor Board | `<TODO>` |
+| 4 | `data-model` | Task model + board view | Claude |
+| 5 | `crud-modal` | Add / edit / delete modal | Claude |
+| 6 | `tag-style` | Feature / bug colors | Claude |
+| 7 | `task-owner` | Owner indicator + handoff (you or an AI teammate) | Claude |
+| 8 | `due-tint` | Due-date color tinting | Claude |
+| 9 | `context` | Context field on the task modal | Claude |
+| 10 | `copy-prompt` | "Copy as Prompt Context" button | Claude |
+| 11 | `project-deliverables` | Deliverable Anchor Board | Claude |
 | 12 | `secret-sauce` | The one thing that makes it yours | none: the idea is yours |
 | 13 | `pitch-ready` | Demo + pitch rehearsal | none: your own voice |
 
@@ -143,9 +143,9 @@ Keep the Context field of each real task up to date as you work. By the end of t
 
 Fill in:
 
-- **Tracker name:** `<TODO>`
-- **Tagline (one sentence):** `<TODO>`
-- **Tracker URL after deploy:** `<TODO>` (Vercel will give it to you)
+- **Tracker name:** ReplaceMe
+- **Tagline (one sentence):** The Kanban board that remembers every prompt, so one day it won't need you anymore.
+- **Tracker URL after deploy:** _pending — added after the first Vercel deploy_
 
 ## 12. Out of scope (do not build)
 
