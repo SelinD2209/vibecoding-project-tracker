@@ -84,14 +84,14 @@ export default function App() {
   //   const [anchors, setAnchors] = useLocalStorage('vibetracker.anchors', [...]);
 
   return (
-    <div className="min-h-screen p-6">
+    <div className="min-h-screen bg-surface-page p-6 font-sans text-text-primary">
       <header className="mb-6 flex items-end justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             Vibecoding Project Tracker
           </h1>
           <p className="text-sm text-slate-500">
-            ReplaceMe · The Kanban board that remembers every prompt, so one day it won't need you anymore.
+            replaceme · The Kanban board that remembers every prompt, so one day it won't need you anymore.
           </p>
         </div>
       </header>

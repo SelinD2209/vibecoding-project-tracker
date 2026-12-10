@@ -143,7 +143,7 @@ Keep the Context field of each real task up to date as you work. By the end of t
 
 Fill in:
 
-- **Tracker name:** ReplaceMe
+- **Tracker name:** replaceme
 - **Tagline (one sentence):** The Kanban board that remembers every prompt, so one day it won't need you anymore.
 - **Tracker URL after deploy:** _pending — added after the first Vercel deploy_
 

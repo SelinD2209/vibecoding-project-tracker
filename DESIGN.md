@@ -1,6 +1,6 @@
 # Vibecoding Project Tracker — Design
 
-**Status:** Hackathon starter design doc · fill in the **`<TODO>`** sections before you tag `design-done`.
+**Status:** Filled in for `design-done`. Tracker name: **replaceme**.
 
 **Why this file exists.** This tracker is your tool. It should look like *your* tool — not a generic Kanban with default Tailwind blue. Twenty minutes of design decisions here will be visible on every screen for as long as you use this tracker.
 
@@ -10,19 +10,20 @@
 
 ## 1. Mood / vibe
 
-One sentence that captures the feeling the tracker should leave you with.
+Calm and grey, so the few tasks that still need a human stand out. Orange means me. Everything the AI has stays white and quiet.
 
-`<TODO>`
+References:
 
-Two or three references that capture the vibe (links to dribbble shots, screenshots of apps you admire, Pinterest boards — anything visual):
-
-- `<TODO>`
-- `<TODO>`
-- `<TODO>`
+- **Claude** – the warm orange as the "human" signal.
+- **Vercel** – black and white, Geist, nothing decorative.
+- **Linear** – a calm board where status is readable at a glance.
 
 Anti-references — what we are explicitly **not** trying to look like:
 
-- `<TODO>`
+- **Trello** – every label gets its own colour, so nothing stands out anymore.
+- **Jira** – every field is visible at once, so you read the board instead of seeing it.
+
+replaceme does the opposite: one accent colour, one meaning.
 
 ## 2. Color palette
 
@@ -32,73 +33,72 @@ These are the colors the build milestones will reference. Once chosen, paste the
 
 | Token | Hex | Where it shows up |
 |---|---|---|
-| `brand-primary` | `<TODO>` | Header, "+" button, focus rings |
-| `brand-accent` | `<TODO>` | Highlights, hover states, links |
-| `surface-page` | `<TODO>` | Page background |
-| `surface-card` | `<TODO>` | Card background |
-| `text-primary` | `<TODO>` | Body text |
-| `text-muted` | `<TODO>` | Captions, dates, counts |
+| `brand-primary` | `#111111` | Primary buttons (Delegate, Save), active filter pill, "Me" badge, focus rings |
+| `brand-accent` | `#FF4F00` | Only where a human is needed: 2 px border on "needs you" cards, overdue badge |
+| `surface-page` | `#F4F4F3` | Page background, neutral badges |
+| `surface-card` | `#FFFFFF` | Cards, header, anchor slots, modal |
+| `text-primary` | `#111111` | Titles and body text |
+| `text-muted` | `#6F6F6C` | Captions, counts, neutral badges |
 
 ### Task type (M6 `tag-style`)
 
+No accent stripes. The type is a small chip at the top of the card.
+
 | Token | Hex | When used |
 |---|---|---|
-| `type-feature` | `<TODO>` | Cards tagged `feature` (accent stripe + icon) |
-| `type-bug` | `<TODO>` | Cards tagged `bug` (accent stripe + icon) |
+| `type-feature` | `#4A4A48` | Outlined chip with `SquareCode` icon |
+| `type-bug` | `#111111` | Filled chip with white `Bug` icon |
 
 ### Due-date states (M8 `due-tint`)
 
 | Token | Hex | When used |
 |---|---|---|
-| `due-safe` | `<TODO>` | More than 2 days out |
-| `due-warning` | `<TODO>` | Less than 24 hours |
-| `due-overdue` | `<TODO>` | Past due |
-| `due-neutral` | `<TODO>` | Done (overrides date) |
+| `due-safe` | `#6F6F6C` | 2 or more days out (grey badge) |
+| `due-warning` | `#C23C00` | Due today or tomorrow (text on `#FFE6D9`) |
+| `due-overdue` | `#FF4F00` | Past due (badge fill, text and icon `#111111` for contrast) |
+| `due-neutral` | `#9A9A98` | Done ("Completed", overrides date) |
 
 ## 3. Typography
 
 | Role | Font | Why |
 |---|---|---|
-| Heading | `<TODO>` | `<TODO one sentence>` |
-| Body | `<TODO>` | `<TODO one sentence>` |
-| Monospace (tags, badges, code) | `<TODO>` | `<TODO one sentence>` |
+| Heading | Geist SemiBold | Technical and sober like an AI tool, without looking like a code editor. |
+| Body | Geist Regular / Medium | One family keeps the board calm; weight does the hierarchy, not new fonts. |
+| Monospace (tags, badges, code) | None | Badges use Geist Medium too. A code font would make it look like a dev tool, not a calm board. |
 
-Suggested sizes (override only if the design demands it):
+Sizes used (adjusted from the suggestions):
 
-- Page title: 24 px / semibold
-- Section header: 16 px / semibold uppercase
-- Card title: 14 px / medium
-- Body: 14 px / regular
-- Caption: 12 px / regular muted
+- Wordmark: 29 px / semibold
+- Column header: 16 px / semibold, count in regular grey ("To Do · 3")
+- Card title: 15 px / medium, one line
+- Body: 13 px / regular, one line on cards (full text in the modal)
+- Buttons and pills: 13 px / semibold
+- Badges and chips: 10 px / medium
 
 ## 4. Component principles
 
-One short sentence per element. These set the tone for the build phase. The modal and the anchor board should both feel like they came from this doc, whichever AI teammate generated them.
-
-- **Cards:** `<TODO>` (e.g. "Light, almost weightless; the only weight is from a 1px border, no shadow except on hover.")
-- **Buttons:** `<TODO>` (e.g. "Solid fill, no gradient, generous padding, rounded-md.")
-- **Modal:** `<TODO>` (e.g. "Centered, max-width-md, slate-900 backdrop at 50% opacity.")
-- **Empty states:** `<TODO>` (e.g. "Dashed border, muted text, never sad.")
-- **Drag affordance (if used):** `<TODO>` (e.g. "None — we use a status dropdown.")
+- **Cards:** White cards with a thin grey border. Only the ones that need me get an orange border. Nothing looks disabled; done cards are just a little quieter.
+- **Buttons:** Primary = black fill (Delegate, Save). Secondary = white with grey border (Copy as Prompt, Cancel). Tertiary = text only (Undo, Delete in red). Red fill only inside the delete dialog. No gradients.
+- **Modal:** Centered, dark backdrop, one clear primary button.
+- **Empty states:** Dashed border, a dry joke, never sad.
+- **Drag affordance (if used):** Cards can be dragged to another column. Grab cursor on hover, dashed outline on the target column. Changing the status in the modal stays the keyboard way.
+- **Spacing:** Everything sits on a 4 px grid.
+- **Feedback:** One toast pattern for every confirmation. Buttons never change their label.
 
 ## 5. Voice / microcopy
 
-Three lines of microcopy that capture the tone of the product. Keep it short — these are the words a stressed user reads at 11pm.
-
 | Where | Text |
 |---|---|
-| "+" button label | `<TODO>` (e.g. "+ Task" or "Add task" or "New") |
-| Empty column placeholder | `<TODO>` (e.g. "Nothing here yet — keep going.") |
-| Toast after "Copy as Prompt Context" | `<TODO>` (e.g. "Copied. Now paste it into the AI.") |
-| Confirm-delete message | `<TODO>` (e.g. "Delete this task? You can't undo.") |
-| Handoff toast (M7 `task-owner`) | `<TODO>` (e.g. "Handed off to {name}. They've got it.") |
+| "+" button label | "Add task" (tooltip and aria-label on the column "+") |
+| Empty column placeholder | "Nothing here needs you. / The machines have it." (Needs you filter) · "No agents running. / Suspiciously quiet." (Everything) |
+| Toast after "Copy as Prompt Context" | "Prompt copied. / Your replacement is ready to be briefed." |
+| Confirm-delete message | "Delete "{title}"? / You can't replace this decision." |
+| Handoff toast (M7 `task-owner`) | "Handed off to {name}." · to me: "Still not replaced. This one's yours." |
 
 ## 6. Logo / wordmark
 
-The tracker probably doesn't need a logo, but it does need a name and a wordmark style.
-
-- **Product name:** `<TODO>` (match PRD §11 project identity)
-- **Wordmark style:** `<TODO>` (e.g. "Just the name in the heading font, brand-primary color, no icon.")
+- **Product name:** replaceme
+- **Wordmark style:** Asterisk logo (a joke on AI logos) + "replaceme" in Geist SemiBold, black. Black logo in the header, orange version as favicon.
 
 ## 7. Out of scope (this hackathon)
 
